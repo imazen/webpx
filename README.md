@@ -16,14 +16,14 @@ For new projects, prefer zenwebp: it's the pure-Rust path, with no C dependency 
 
 ```toml
 [dependencies]
-webpx = "0.4.1"
+webpx = "0.5.0"
 ```
 
 Opt into the non-default features you need:
 
 ```toml
 [dependencies]
-webpx = { version = "0.4.1", features = ["animation", "icc", "streaming"] }
+webpx = { version = "0.5.0", features = ["animation", "icc", "streaming"] }
 ```
 
 ## Quick start
@@ -306,7 +306,7 @@ Errors are returned as `Result<T, At<Error>>`, where `At` records the source loc
 
 ```toml
 [dependencies]
-webpx = { version = "0.4.1", default-features = false, features = ["decode", "encode"] }
+webpx = { version = "0.5.0", default-features = false, features = ["decode", "encode"] }
 ```
 
 (The underlying libwebp still requires a C toolchain at build time.)
