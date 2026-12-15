@@ -8,9 +8,11 @@
 
 use webpx::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
 use zencodec::ImageFormat;
+#[cfg(feature = "animation")]
+use zencodec::animation::FrameDuration;
 use zencodec::decode::{Decode, DecodeJob as _, DecoderConfig as _};
 use zencodec::encode::{EncodeJob as _, Encoder as _, EncoderConfig as _};
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenpixels::{PixelFormat, PixelView};
 
 fn rgba_test_image(width: u32, height: u32) -> Vec<u8> {
     let mut data = Vec::with_capacity((width * height * 4) as usize);
@@ -34,10 +36,7 @@ fn fidelity_targets_roundtrip() {
     // Lossless wins, even from a lossy-configured start.
     let ll = WebpEncoderConfig::lossy().with_fidelity(Fidelity::Lossless);
     assert_eq!(ll.resolved_target_fidelity(), Some(Fidelity::Lossless));
-    assert_eq!(
-        <WebpEncoderConfig as zencodec::encode::EncoderConfig>::is_lossless(&ll),
-        Some(true)
-    );
+    assert!(ll.inner().is_lossless());
 
     // Lossy quality even from a lossless start (the with_lossless(false) switch).
     let cq = WebpEncoderConfig::lossless().with_fidelity(Fidelity::codec_quality(70.0));
@@ -45,10 +44,7 @@ fn fidelity_targets_roundtrip() {
         cq.resolved_target_fidelity(),
         Some(Fidelity::codec_quality(70.0))
     );
-    assert_eq!(
-        <WebpEncoderConfig as zencodec::encode::EncoderConfig>::is_lossless(&cq),
-        Some(false)
-    );
+    assert!(!cq.inner().is_lossless());
 
     // SSIM2 + butteraugli map through the measured inverse tables (omni fleet
     // sweep 2026-06-23), reported as codec_quality. Check the clamped extremes
@@ -92,21 +88,18 @@ fn encoder_roundtrip_via_zencodec_traits() {
     let pixels = rgba_test_image(32, 24);
 
     // Encode through zencodec trait surface.
-    let cfg = WebpEncoderConfig::lossy().with_generic_quality(85.0);
+    let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(85.0);
     assert_eq!(
         <WebpEncoderConfig as zencodec::encode::EncoderConfig>::format(),
         ImageFormat::WebP
     );
-    assert_eq!(
-        <WebpEncoderConfig as zencodec::encode::EncoderConfig>::generic_quality(&cfg),
-        Some(85.0)
-    );
+    assert_eq!(cfg.calibrated_quality(), Some(85.0));
 
     let job = cfg.job();
     let encoder = job.encoder().expect("encoder construction");
 
     let slice =
-        PixelSlice::new(&pixels, 32, 24, 32 * 4, PixelDescriptor::RGBA8_SRGB).expect("pixel slice");
+        PixelView::new(&pixels, 32, 24, 32 * 4, PixelFormat::RGBA8_SRGB).expect("pixel slice");
     let out = encoder.encode(slice).expect("encode through zencodec");
     assert_eq!(out.format(), ImageFormat::WebP);
     let webp = out.into_vec();
@@ -128,7 +121,7 @@ fn encoder_roundtrip_via_zencodec_traits() {
     let decoder = djob
         .decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("decoder construction");
     let result = decoder.decode().expect("decode through zencodec");
@@ -142,26 +135,24 @@ fn lossless_roundtrip_preserves_pixels() {
     let pixels = rgba_test_image(8, 8);
 
     let cfg = WebpEncoderConfig::lossless();
-    assert_eq!(
-        <WebpEncoderConfig as zencodec::encode::EncoderConfig>::is_lossless(&cfg),
-        Some(true)
-    );
+    assert!(cfg.inner().is_lossless());
 
     let job = cfg.job();
     let encoder = job.encoder().expect("encoder");
-    let slice = PixelSlice::new(&pixels, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).expect("slice");
+    let slice = PixelView::new(&pixels, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).expect("slice");
     let webp = encoder.encode(slice).expect("encode").into_vec();
 
     let djob = WebpDecoderConfig::new().job();
     let decoder = djob
         .decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("decoder");
     let out = decoder.decode().expect("decode");
     let buf = out.into_buffer();
-    let decoded = buf.as_slice().as_strided_bytes();
+    let view = buf.as_view();
+    let decoded = view.as_strided().expect("one band").0;
 
     // Lossless must preserve every byte.
     assert_eq!(decoded.len(), pixels.len());
@@ -178,7 +169,7 @@ fn limits_propagate_through_zencodec_traits() {
         .job()
         .encoder()
         .expect("encoder")
-        .encode(PixelSlice::new(&pixels, 64, 64, 64 * 4, PixelDescriptor::RGBA8_SRGB).unwrap())
+        .encode(PixelView::new(&pixels, 64, 64, 64 * 4, PixelFormat::RGBA8_SRGB).unwrap())
         .expect("encode")
         .into_vec();
 
@@ -188,7 +179,7 @@ fn limits_propagate_through_zencodec_traits() {
     let decoder = djob
         .decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("decoder ctor");
     let r = decoder.decode();
@@ -228,7 +219,7 @@ fn animation_roundtrip_via_zencodec_traits() {
         px[1] = 255 - px[1];
     }
 
-    let cfg = WebpEncoderConfig::lossy().with_generic_quality(70.0);
+    let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(70.0);
     let mut anim_enc = cfg
         .job()
         .with_canvas_size(8, 8)
@@ -237,8 +228,10 @@ fn animation_roundtrip_via_zencodec_traits() {
 
     for (frame, dur) in [(&frame_a, 100u32), (&frame_b, 100), (&frame_c, 150)] {
         let slice =
-            PixelSlice::new(frame, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).expect("frame slice");
-        anim_enc.push_frame(slice, dur, None).expect("push frame");
+            PixelView::new(frame, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).expect("frame slice");
+        anim_enc
+            .push_frame(slice, FrameDuration::from_millis(dur), None)
+            .expect("push frame");
     }
     let webp = anim_enc.finish(None).expect("anim finish").into_vec();
     assert!(!webp.is_empty());
@@ -255,7 +248,7 @@ fn animation_roundtrip_via_zencodec_traits() {
         .job()
         .animation_frame_decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("animation_frame_decoder ctor");
     assert_eq!(dec.frame_count(), Some(3));
@@ -263,7 +256,7 @@ fn animation_roundtrip_via_zencodec_traits() {
     let mut frames_seen = 0;
     while let Some(frame) = dec.render_next_frame(None).expect("render frame") {
         assert_eq!(frame.pixels().width(), 8);
-        assert_eq!(frame.pixels().rows(), 8);
+        assert_eq!(frame.pixels().height(), 8);
         frames_seen += 1;
     }
     assert_eq!(frames_seen, 3);
@@ -280,7 +273,7 @@ fn streaming_decode_via_zencodec_traits() {
         .job()
         .encoder()
         .expect("encoder")
-        .encode(PixelSlice::new(&pixels, 16, 16, 16 * 4, PixelDescriptor::RGBA8_SRGB).unwrap())
+        .encode(PixelView::new(&pixels, 16, 16, 16 * 4, PixelFormat::RGBA8_SRGB).unwrap())
         .expect("encode")
         .into_vec();
 
@@ -288,7 +281,7 @@ fn streaming_decode_via_zencodec_traits() {
         .job()
         .streaming_decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("streaming decoder");
     assert_eq!(sdec.info().width, 16);
@@ -299,9 +292,8 @@ fn streaming_decode_via_zencodec_traits() {
         assert_eq!(row_offset, total_rows);
         assert_eq!(slice.width(), 16);
         // Lossless: bytes must match the source for this strip.
-        let strip_rows = slice.rows();
-        let stride = slice.stride();
-        let bytes = slice.as_strided_bytes();
+        let strip_rows = slice.height();
+        let (bytes, stride) = slice.as_strided().expect("one band");
         for y in 0..strip_rows as usize {
             let want_y = total_rows as usize + y;
             let want = &pixels[want_y * 16 * 4..(want_y + 1) * 16 * 4];
@@ -358,8 +350,9 @@ fn three_frame_animation(durations: [u32; 3], loop_count: Option<u32>) -> Vec<u8
         .expect("animation_frame_encoder ctor");
     for (frame, dur) in [&frame_a, &frame_b, &frame_c].into_iter().zip(durations) {
         let slice =
-            PixelSlice::new(frame, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).expect("frame slice");
-        enc.push_frame(slice, dur, None).expect("push frame");
+            PixelView::new(frame, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).expect("frame slice");
+        enc.push_frame(slice, FrameDuration::from_millis(dur), None)
+            .expect("push frame");
     }
     enc.finish(None).expect("anim finish").into_vec()
 }
@@ -376,12 +369,15 @@ fn animation_frames_report_index_and_duration() {
         .job()
         .animation_frame_decoder(
             std::borrow::Cow::Borrowed(&webp),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("animation_frame_decoder ctor");
     let mut seen = Vec::new();
     while let Some(frame) = dec.render_next_frame(None).expect("render frame") {
-        seen.push((frame.frame_index(), frame.duration_ms()));
+        seen.push((
+            frame.frame_index(),
+            frame.duration().ticks_at(1000).unwrap() as u32,
+        ));
     }
     assert_eq!(seen, [(0, 40), (1, 0), (2, 130)]);
 }
@@ -401,7 +397,7 @@ fn animation_loop_count_reaches_libwebp() {
             .job()
             .animation_frame_decoder(
                 std::borrow::Cow::Borrowed(&webp),
-                &[PixelDescriptor::RGBA8_SRGB],
+                &[PixelFormat::RGBA8_SRGB],
             )
             .expect("animation_frame_decoder ctor");
         assert_eq!(dec.loop_count(), Some(stored), "requested {requested:?}");
@@ -454,7 +450,7 @@ fn animation_alpha_matches_probe() {
             .job()
             .animation_frame_decoder(
                 std::borrow::Cow::Borrowed(&webp),
-                &[PixelDescriptor::RGBA8_SRGB],
+                &[PixelFormat::RGBA8_SRGB],
             )
             .expect("animation_frame_decoder ctor");
         assert_eq!(probe.has_alpha, alpha, "probe");
@@ -480,9 +476,8 @@ fn animation_durations_exact_past_u32_total() {
         let mut px = rgba_test_image(8, 8);
         px[0] = i as u8;
         px[1] = (i >> 8) as u8;
-        let slice =
-            PixelSlice::new(&px, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).expect("frame slice");
-        enc.push_frame(slice, MAX_ANMF_MS, None)
+        let slice = PixelView::new(&px, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).expect("frame slice");
+        enc.push_frame(slice, FrameDuration::from_millis(MAX_ANMF_MS), None)
             .expect("push frame");
     }
     let webp = enc.finish(None).expect("anim finish").into_vec();
@@ -540,7 +535,7 @@ fn decode_extracts_metadata_into_image_info() {
         .job()
         .decoder(
             std::borrow::Cow::Borrowed(&still),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("decoder")
         .decode()
@@ -559,7 +554,7 @@ fn decode_extracts_metadata_into_image_info() {
             .job()
             .animation_frame_decoder(
                 std::borrow::Cow::Borrowed(&anim),
-                &[PixelDescriptor::RGBA8_SRGB],
+                &[PixelFormat::RGBA8_SRGB],
             )
             .expect("animation_frame_decoder ctor");
         check(dec.info(), "animation decoder");
@@ -580,10 +575,13 @@ fn still_decode_alpha_matches_probe() {
             .unwrap();
         let probe = WebpDecoderConfig::new().job().probe(&webp).expect("probe");
         assert_eq!(probe.has_alpha, alpha, "probe");
-        for desc in [PixelDescriptor::RGBA8_SRGB, PixelDescriptor::RGB8_SRGB] {
+        for desc in [PixelFormat::RGBA8_SRGB, PixelFormat::RGB8_SRGB] {
             let out = WebpDecoderConfig::new()
                 .job()
-                .decoder(std::borrow::Cow::Borrowed(&webp), &[desc])
+                .decoder(
+                    std::borrow::Cow::Borrowed(&webp),
+                    std::slice::from_ref(&desc),
+                )
                 .expect("decoder")
                 .decode()
                 .expect("decode");
@@ -599,22 +597,22 @@ fn still_decode_alpha_matches_probe() {
 #[test]
 fn one_frame_animation_is_written_as_a_still() {
     use zencodec::encode::AnimationFrameEncoder;
-    use zencodec::{ImageSequence, Metadata, MetadataPolicy};
+    use zencodec::{ImageSequence, Metadata};
 
     let px = rgba_test_image(8, 8);
     let mut enc = WebpEncoderConfig::lossless()
         .job()
         .with_loop_count(Some(2))
-        .with_metadata_policy(
+        .with_unfiltered_metadata(
             Metadata::none()
                 .with_xmp(b"<x/>".to_vec())
                 .with_orientation(zencodec::Orientation::Rotate180),
-            MetadataPolicy::PreserveExact,
         )
         .animation_frame_encoder()
         .unwrap();
-    let slice = PixelSlice::new(&px, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).unwrap();
-    enc.push_frame(slice, 120, None).unwrap();
+    let slice = PixelView::new(&px, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).unwrap();
+    enc.push_frame(slice, FrameDuration::from_millis(120), None)
+        .unwrap();
     let webp = enc.finish(None).unwrap().into_vec();
 
     let info = WebpDecoderConfig::new().job().probe(&webp).unwrap();
@@ -630,7 +628,7 @@ fn one_frame_animation_is_written_as_a_still() {
 fn animation_canvas_size_is_enforced() {
     use zencodec::encode::AnimationFrameEncoder;
     let px = rgba_test_image(8, 8);
-    let slice = || PixelSlice::new(&px, 8, 8, 8 * 4, PixelDescriptor::RGBA8_SRGB).unwrap();
+    let slice = || PixelView::new(&px, 8, 8, 8 * 4, PixelFormat::RGBA8_SRGB).unwrap();
     let job = |w, h| {
         WebpEncoderConfig::lossless()
             .job()
@@ -638,14 +636,20 @@ fn animation_canvas_size_is_enforced() {
             .animation_frame_encoder()
     };
     let mut ok = job(8, 8).unwrap();
-    ok.push_frame(slice(), 50, None).unwrap();
-    ok.push_frame(slice(), 50, None).unwrap();
+    ok.push_frame(slice(), FrameDuration::from_millis(50), None)
+        .unwrap();
+    ok.push_frame(slice(), FrameDuration::from_millis(50), None)
+        .unwrap();
     let webp = ok.finish(None).unwrap().into_vec();
     let info = webpx::ImageInfo::from_webp(&webp).unwrap();
     assert_eq!((info.width, info.height), (8, 8));
 
     let mut wrong = job(16, 8).unwrap();
-    assert!(wrong.push_frame(slice(), 50, None).is_err());
+    assert!(
+        wrong
+            .push_frame(slice(), FrameDuration::from_millis(50), None)
+            .is_err()
+    );
     assert!(job(0, 8).is_err());
     assert!(job(8, 16384).is_err());
 }
@@ -668,10 +672,14 @@ fn animation_start_frame_index_skips_earlier_frames() {
         while let Some(f) = dec.render_next_frame(None).unwrap() {
             let p = f.pixels();
             let rb = p.width() as usize * 4;
-            let px: Vec<u8> = (0..p.rows())
+            let px: Vec<u8> = (0..p.height())
                 .flat_map(|y| p.row(y)[..rb].to_vec())
                 .collect();
-            out.push((f.frame_index(), f.duration_ms(), px));
+            out.push((
+                f.frame_index(),
+                f.duration().ticks_at(1000).unwrap() as u32,
+                px,
+            ));
         }
         out
     };
@@ -711,8 +719,9 @@ fn animation_frames_use_the_full_encoder_config() {
             .animation_frame_encoder()
             .unwrap();
         for f in &frames {
-            let s = PixelSlice::new(f, 32, 32, 32 * 4, PixelDescriptor::RGBA8_SRGB).unwrap();
-            enc.push_frame(s, 100, None).unwrap();
+            let s = PixelView::new(f, 32, 32, 32 * 4, PixelFormat::RGBA8_SRGB).unwrap();
+            enc.push_frame(s, FrameDuration::from_millis(100), None)
+                .unwrap();
         }
         enc.finish(None).unwrap().into_vec()
     };
@@ -736,42 +745,42 @@ fn still_decode_of_an_animation_is_its_first_frame() {
         .unwrap()
         .remove(0)
         .data;
-    let rgba = PixelDescriptor::RGBA8_SRGB;
-    let packed = |s: PixelSlice<'_>| -> Vec<u8> {
-        let rb = s.width() as usize * s.descriptor().bytes_per_pixel();
-        (0..s.rows())
+    let rgba = PixelFormat::RGBA8_SRGB;
+    let packed = |s: PixelView<'_>| -> Vec<u8> {
+        let rb = s.width() as usize * s.format().bytes_per_pixel();
+        (0..s.height())
             .flat_map(|y| s.row(y)[..rb].to_vec())
             .collect()
     };
     let out = WebpDecoderConfig::new()
         .job()
-        .decoder(Cow::Borrowed(&anim), &[rgba])
+        .decoder(Cow::Borrowed(&anim), std::slice::from_ref(&rgba))
         .unwrap()
         .decode()
         .unwrap();
-    assert_eq!(packed(out.into_buffer().as_slice()), first);
+    assert_eq!(packed(out.into_buffer().as_view()), first);
     #[cfg(feature = "streaming")]
     {
         use zencodec::decode::StreamingDecode as _;
         let mut sd = WebpDecoderConfig::new()
             .job()
-            .streaming_decoder(Cow::Borrowed(&anim), &[rgba])
+            .streaming_decoder(Cow::Borrowed(&anim), std::slice::from_ref(&rgba))
             .unwrap();
         assert_eq!(packed(sd.next_batch().unwrap().unwrap().1), first);
     }
     // RGB drops alpha only.
     let rgb = WebpDecoderConfig::new()
         .job()
-        .decoder(Cow::Borrowed(&anim), &[PixelDescriptor::RGB8_SRGB])
+        .decoder(Cow::Borrowed(&anim), &[PixelFormat::RGB8_SRGB])
         .unwrap()
         .decode()
         .unwrap();
     let want: Vec<u8> = first.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-    assert_eq!(packed(rgb.into_buffer().as_slice()), want);
+    assert_eq!(packed(rgb.into_buffer().as_view()), want);
     // Still-decoder options the animation decoder lacks are refused.
     let cropped = WebpDecoderConfig::from_native(webpx::DecoderConfig::new().crop(0, 0, 4, 4))
         .job()
-        .decoder(Cow::Borrowed(&anim), &[rgba])
+        .decoder(Cow::Borrowed(&anim), std::slice::from_ref(&rgba))
         .unwrap()
         .decode();
     assert!(cropped.is_err());

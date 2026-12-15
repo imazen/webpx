@@ -162,15 +162,16 @@ impl From<zencodec::UnsupportedOperation> for Error {
 /// so generic zencodec consumers can route webpx errors (HTTP status, retry,
 /// logging) without naming this type.
 #[cfg(feature = "zencodec")]
-impl zencodec::CategorizedError for Error {
+impl zencodec::errors::CategorizedError for Error {
     fn codec_name(&self) -> Option<&'static str> {
         Some("webpx")
     }
 
     fn category(&self) -> zencodec::ErrorCategory {
-        use zencodec::{
-            CodecIoKind, ErrorCategory as C, ImageError, InternalKind, InvalidKind, LimitKind,
-            RequestError, ResourceError, UnsupportedImageKind,
+        use zencodec::ErrorCategory as C;
+        use zencodec::errors::{
+            CodecIoKind, ImageError, InternalKind, InvalidKind, LimitKind, RequestError,
+            ResourceError, UnsupportedImageKind,
         };
         let params = C::Request(RequestError::Invalid(InvalidKind::Parameters));
         match self {

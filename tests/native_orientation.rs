@@ -34,7 +34,7 @@ fn render(px: &[u8], w: u32, h: u32, o: Orientation) -> (Vec<u8>, u32, u32) {
     let mut out = vec![0; px.len()];
     for sy in 0..h {
         for sx in 0..w {
-            let (dx, dy) = o.forward_map(sx, sy, w, h);
+            let (dx, dy) = o.map_pixel_coordinates((sx, sy), (w, h));
             let (s, d) = (((sy * w + sx) * 4) as usize, ((dy * ow + dx) * 4) as usize);
             out[d..d + 4].copy_from_slice(&px[s..s + 4]);
         }
@@ -102,21 +102,18 @@ fn zencodec_treats_it_as_correct_without_double_rotation() {
         DecoderConfig::new().apply_orientation(true),
     )
     .job()
-    .decoder(
-        Cow::Borrowed(&webp),
-        &[zenpixels::PixelDescriptor::RGBA8_SRGB],
-    )
+    .decoder(Cow::Borrowed(&webp), &[zenpixels::PixelFormat::RGBA8_SRGB])
     .unwrap()
     .decode()
     .unwrap();
     assert_eq!(out.info().orientation, Orientation::Identity);
     let buf = out.into_buffer();
-    let s = buf.as_slice();
-    let got: Vec<u8> = (0..s.rows())
+    let s = buf.as_view();
+    let got: Vec<u8> = (0..s.height())
         .flat_map(|y| s.row(y)[..s.width() as usize * 4].to_vec())
         .collect();
     assert_eq!(
-        (got, s.width(), s.rows()),
+        (got, s.width(), s.height()),
         render(&px, W, H, Orientation::Rotate90)
     );
 }

@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use zencodec::ImageFormat;
     use zencodec::decode::{Decode, DecodeJob, DecoderConfig};
     use zencodec::encode::{EncodeJob, Encoder, EncoderConfig};
-    use zenpixels::{PixelDescriptor, PixelSlice};
+    use zenpixels::{PixelFormat, PixelView};
 
     // Build a small RGBA test image (16×16 gradient).
     let width = 16u32;
@@ -38,22 +38,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // ── Encode through the zencodec trait surface ────────────────────
-    let cfg = WebpEncoderConfig::lossy().with_generic_quality(85.0);
+    let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(85.0);
     println!(
-        "encoder format: {:?}, generic_quality: {:?}, capabilities.lossy: {}",
+        "encoder format: {:?}, calibrated_quality: {:?}, capabilities.lossy: {}",
         <WebpEncoderConfig as EncoderConfig>::format(),
-        cfg.generic_quality(),
+        cfg.calibrated_quality(),
         <WebpEncoderConfig as EncoderConfig>::capabilities().lossy(),
     );
 
     let job = cfg.job();
     let encoder = job.encoder()?;
-    let pixels = PixelSlice::new(
+    let pixels = PixelView::new(
         &rgba,
         width,
         height,
         (width * 4) as usize,
-        PixelDescriptor::RGBA8_SRGB,
+        PixelFormat::RGBA8_SRGB,
     )?;
     let webp = encoder.encode(pixels)?.into_vec();
     println!("encoded {} bytes of WebP", webp.len());
@@ -74,7 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let decoder = djob.decoder(
         std::borrow::Cow::Borrowed(&webp),
-        &[PixelDescriptor::RGBA8_SRGB],
+        &[PixelFormat::RGBA8_SRGB],
     )?;
     let result = decoder.decode()?;
     println!(

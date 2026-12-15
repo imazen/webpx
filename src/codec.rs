@@ -10,7 +10,7 @@
 //! use zenwebp::zencodec::WebpEncoderConfig;
 //!
 //! use zencodec::encode::EncoderConfig;
-//! let cfg = WebpEncoderConfig::lossy().with_generic_quality(85.0);
+//! let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(85.0);
 //! ```
 //!
 //! All four executor traits — `Encoder`, `Decode`,
@@ -32,7 +32,7 @@ use zencodec::{
     CodecError, ImageFormat, ImageInfo, ImageSequence, Metadata, Orientation, OrientationHint,
     ResourceLimits, UnsupportedOperation,
 };
-use zenpixels::{PixelBuffer, PixelDescriptor, PixelSlice};
+use zenpixels::{PixelBuf, PixelFormat, PixelView};
 
 use crate::error::Error;
 use crate::{ColorMode, DecoderConfig, EncoderConfig, Limits};
@@ -121,12 +121,37 @@ impl WebpEncoderConfig {
         self.inner = self.inner.clone().alpha_quality(quality);
         self
     }
+
+    /// Switch between lossless (VP8L) and lossy (VP8) encoding, keeping the
+    /// other settings.
+    #[must_use]
+    pub fn with_lossless_mode(mut self, lossless: bool) -> Self {
+        self.lossless_flag = lossless;
+        self.inner = self.inner.clone().lossless(lossless);
+        self
+    }
+
+    /// Quality on the shared zencodec scale (0.0–100.0, clamped). For WebP
+    /// this is the VP8 quality dial.
+    #[must_use]
+    pub fn with_calibrated_quality(mut self, quality: f32) -> Self {
+        let clamped = quality.clamp(0.0, 100.0);
+        self.trait_quality = Some(clamped);
+        self.inner = self.inner.clone().quality(calibrated_webp_quality(clamped));
+        self
+    }
+
+    /// The quality set by [`with_calibrated_quality`](Self::with_calibrated_quality).
+    #[must_use]
+    pub fn calibrated_quality(&self) -> Option<f32> {
+        self.trait_quality
+    }
 }
 
-static ENCODE_DESCRIPTORS: &[PixelDescriptor] = &[
-    PixelDescriptor::RGBA8_SRGB,
-    PixelDescriptor::BGRA8_SRGB,
-    PixelDescriptor::RGB8_SRGB,
+static ENCODE_DESCRIPTORS: &[PixelFormat] = &[
+    PixelFormat::RGBA8_SRGB,
+    PixelFormat::BGRA8_SRGB,
+    PixelFormat::RGB8_SRGB,
 ];
 
 static ENCODE_CAPABILITIES: zencodec::encode::EncodeCapabilities =
@@ -179,23 +204,12 @@ impl zencodec::encode::EncoderConfig for WebpEncoderConfig {
         ImageFormat::WebP
     }
 
-    fn supported_descriptors() -> &'static [PixelDescriptor] {
+    fn supported_pixel_formats() -> &'static [PixelFormat] {
         ENCODE_DESCRIPTORS
     }
 
     fn capabilities() -> &'static zencodec::encode::EncodeCapabilities {
         &ENCODE_CAPABILITIES
-    }
-
-    fn with_generic_quality(mut self, quality: f32) -> Self {
-        let clamped = quality.clamp(0.0, 100.0);
-        self.trait_quality = Some(clamped);
-        self.inner = self.inner.clone().quality(calibrated_webp_quality(clamped));
-        self
-    }
-
-    fn generic_quality(&self) -> Option<f32> {
-        self.trait_quality
     }
 
     fn with_generic_effort(mut self, effort: i32) -> Self {
@@ -207,16 +221,6 @@ impl zencodec::encode::EncoderConfig for WebpEncoderConfig {
 
     fn generic_effort(&self) -> Option<i32> {
         self.trait_effort
-    }
-
-    fn with_lossless(mut self, lossless: bool) -> Self {
-        self.lossless_flag = lossless;
-        self.inner = self.inner.clone().lossless(lossless);
-        self
-    }
-
-    fn is_lossless(&self) -> Option<bool> {
-        Some(self.lossless_flag)
     }
 
     /// Honor a [`Fidelity`](zencodec::encode::Fidelity) target as natively as
@@ -233,13 +237,13 @@ impl zencodec::encode::EncoderConfig for WebpEncoderConfig {
     /// 600 images × 3 knobs × 15 q from the cvvdp-v15rc / multi-codec omni
     /// fleet sweep, 2026-06-23) instead of the old linear `100 − 12·d` guess.
     /// The sweep drove the **native** VP8 quality dial, and `webpx`'s
-    /// `calibrated_webp_quality` is the identity, so `with_generic_quality`
+    /// `calibrated_webp_quality` is the identity, so `with_calibrated_quality`
     /// feeds the table value to libwebp's `quality` un-remapped — the same
     /// operating point the sweep measured (libwebp tracks the zenwebp encoder
     /// the table was swept on to ~0.3 % bytes at matched quality). See
     /// `zenwebp/benchmarks/codec_metric_to_q_2026-06-23.md`.
     ///
-    /// The lossy arms switch to VP8 first (`with_lossless(false)`) so the
+    /// The lossy arms switch to VP8 first (`with_lossless_mode(false)`) so the
     /// request is honored and `resolved_target_fidelity` reports it correctly
     /// even from a lossless-configured start.
     fn with_fidelity(self, fidelity: zencodec::encode::Fidelity) -> Self {
@@ -284,29 +288,29 @@ impl zencodec::encode::EncoderConfig for WebpEncoderConfig {
         ];
 
         match fidelity {
-            Fidelity::Lossless => self.with_lossless(true),
+            Fidelity::Lossless => self.with_lossless_mode(true),
             Fidelity::Lossy(LossyTarget::CodecSpecificQuality(q)) => {
-                self.with_lossless(false).with_generic_quality(q)
+                self.with_lossless_mode(false).with_calibrated_quality(q)
             }
             Fidelity::Lossy(LossyTarget::ApproxSsim2(s)) => {
                 let q = interp_quality(SSIM2_TO_Q, s).clamp(0.0, 100.0);
-                self.with_lossless(false).with_generic_quality(q)
+                self.with_lossless_mode(false).with_calibrated_quality(q)
             }
             Fidelity::Lossy(LossyTarget::ApproxButteraugli(d)) => {
                 let q = interp_quality(BUTTER_MAX_TO_Q, d).clamp(0.0, 100.0);
-                self.with_lossless(false).with_generic_quality(q)
+                self.with_lossless_mode(false).with_calibrated_quality(q)
             }
             // `Fidelity` / `LossyTarget` are `#[non_exhaustive]`.
-            _ => self.with_lossless(false),
+            _ => self.with_lossless_mode(false),
         }
     }
 
     fn resolved_target_fidelity(&self) -> Option<zencodec::encode::Fidelity> {
         use zencodec::encode::Fidelity;
-        if self.is_lossless() == Some(true) {
+        if self.lossless_flag {
             Some(Fidelity::Lossless)
         } else {
-            self.generic_quality().map(Fidelity::codec_quality)
+            self.calibrated_quality().map(Fidelity::codec_quality)
         }
     }
 
@@ -339,7 +343,7 @@ impl zencodec::encode::EncoderConfig for WebpEncoderConfig {
 /// Per-operation WebP encode job.
 pub struct WebpEncodeJob {
     config: WebpEncoderConfig,
-    stop: Option<zencodec::StopToken>,
+    stop: Option<zencodec::SharedPulse>,
     icc: Option<Arc<[u8]>>,
     exif: Option<Arc<[u8]>>,
     xmp: Option<Arc<[u8]>>,
@@ -399,6 +403,8 @@ impl WebpEncodeJob {
                 last_timestamp_ms: 0,
                 canvas_dims: self.canvas_size,
                 loop_count,
+                timing: zencodec::animation::TimingQuantizer::new(1000, 0x00ff_ffff)
+                    .expect("1 kHz clock with a 24-bit duration field is valid"),
             })
         }
     }
@@ -414,37 +420,32 @@ impl WebpEncodeJob {
         {
             return Ok(self.exif.clone());
         }
-        // Rewrite the existing tag in place (byte-identical otherwise) ...
-        if let Some(rewritten) =
-            original.and_then(|b| zencodec::helpers::set_exif_orientation(b, self.orientation))
-        {
-            return Ok(Some(rewritten.into()));
+        // Rewrites the tag in place when it can (byte-identical otherwise),
+        // else re-serializes the blob with the tag added.
+        match zenmeta::exif::upsert_orientation(original, self.orientation) {
+            Ok(Some(bytes)) => Ok(Some(Arc::from(bytes.as_ref()))),
+            Ok(None) => Ok(None),
+            Err(_) => Err(at!(Error::InvalidInput(
+                "EXIF blob is not valid TIFF, so its orientation tag can't be set".into()
+            ))),
         }
-        // ... or add one, re-serializing the blob.
-        let mut exif = match original {
-            Some(bytes) => zencodec::exif::Exif::parse(bytes).ok_or_else(|| {
-                at!(Error::InvalidInput(
-                    "EXIF blob is not valid TIFF, so its orientation tag can't be set".into()
-                ))
-            })?,
-            None => zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii),
-        };
-        exif.set_orientation(self.orientation);
-        Ok(Some(exif.to_bytes().into()))
     }
 }
 
 impl zencodec::encode::EncodeJob for WebpEncodeJob {
     type Error = At<CodecError>;
     type Enc = WebpEncoder;
+    /// libwebp encodes whole frames, so there is no native row encoder;
+    /// `buffered_row_encoder` collects rows and encodes at `finish`.
+    type RowEnc = zencodec::encode::Unsupported<At<CodecError>>;
     type AnimationFrameEnc = WebpAnimationFrameEncoder;
 
-    fn with_stop(mut self, stop: zencodec::StopToken) -> Self {
+    fn with_pulse(mut self, stop: zencodec::SharedPulse) -> Self {
         self.stop = Some(stop);
         self
     }
 
-    fn with_metadata(mut self, meta: Metadata) -> Self {
+    fn with_unfiltered_metadata(mut self, meta: Metadata) -> Self {
         self.icc = meta.icc_profile;
         self.exif = meta.exif;
         self.xmp = meta.xmp;
@@ -482,6 +483,15 @@ impl zencodec::encode::EncodeJob for WebpEncodeJob {
         .map_err(CodecError::of)
     }
 
+    fn row_encoder(
+        self,
+        _declaration: &zencodec::encode::EncodeDeclaration,
+    ) -> Result<Self::RowEnc, At<CodecError>> {
+        Err(CodecError::of(at!(Error::Unsupported(
+            UnsupportedOperation::RowLevelEncode
+        ))))
+    }
+
     fn animation_frame_encoder(self) -> Result<WebpAnimationFrameEncoder, At<CodecError>> {
         self.native_animation_frame_encoder()
             .map_err(CodecError::of)
@@ -491,7 +501,7 @@ impl zencodec::encode::EncodeJob for WebpEncodeJob {
 /// WebP single-image encoder.
 pub struct WebpEncoder {
     config: EncoderConfig,
-    stop: Option<zencodec::StopToken>,
+    stop: Option<zencodec::SharedPulse>,
     icc: Option<Arc<[u8]>>,
     exif: Option<Arc<[u8]>>,
     xmp: Option<Arc<[u8]>>,
@@ -500,43 +510,34 @@ pub struct WebpEncoder {
 
 #[allow(clippy::type_complexity)] // Single internal helper; named struct would add boilerplate without clarity.
 fn pixels_to_webp_input<'a>(
-    pixels: &'a PixelSlice<'a>,
+    pixels: &PixelView<'a>,
 ) -> Result<(Cow<'a, [u8]>, ColorMode, u32, u32, u32), At<Error>> {
-    let desc = pixels.descriptor();
-    let w = pixels.width();
-    let h = pixels.rows();
-    let stride_bytes = pixels.stride() as u32;
-
-    if desc == PixelDescriptor::RGBA8_SRGB {
-        Ok((
-            Cow::Borrowed(pixels.as_strided_bytes()),
-            ColorMode::Rgba,
-            w,
-            h,
-            stride_bytes,
-        ))
-    } else if desc == PixelDescriptor::BGRA8_SRGB {
-        Ok((
-            Cow::Borrowed(pixels.as_strided_bytes()),
-            ColorMode::Bgra,
-            w,
-            h,
-            stride_bytes,
-        ))
-    } else if desc == PixelDescriptor::RGB8_SRGB {
-        Ok((
-            Cow::Borrowed(pixels.as_strided_bytes()),
-            ColorMode::Rgb,
-            w,
-            h,
-            stride_bytes,
-        ))
+    let format = pixels.format();
+    let mode = if *format == PixelFormat::RGBA8_SRGB {
+        ColorMode::Rgba
+    } else if *format == PixelFormat::BGRA8_SRGB {
+        ColorMode::Bgra
+    } else if *format == PixelFormat::RGB8_SRGB {
+        ColorMode::Rgb
     } else {
-        Err(at!(Error::InvalidInput(format!(
-            "unsupported pixel format for WebP encode: {:?}",
-            desc
-        ))))
-    }
+        return Err(at!(Error::InvalidInput(format!(
+            "unsupported pixel format for WebP encode: {format:?}"
+        ))));
+    };
+    let (w, h) = (pixels.width(), pixels.height());
+    // A single strided band borrows; a multi-band view is packed once.
+    let (bytes, stride) = match pixels.as_strided() {
+        Some((bytes, stride)) => (Cow::Borrowed(bytes), stride),
+        None => {
+            let bytes = pixels
+                .to_contiguous_bytes()
+                .map_err_at(|e| Error::InvalidInput(format!("{e:?}")))?;
+            (bytes, (w as usize).saturating_mul(format.bytes_per_pixel()))
+        }
+    };
+    let stride = u32::try_from(stride)
+        .map_err(|_| at!(Error::InvalidInput("row stride exceeds u32".into())))?;
+    Ok((bytes, mode, w, h, stride))
 }
 
 fn apply_metadata(
@@ -570,18 +571,18 @@ fn apply_metadata(
     }
 }
 
-/// Bridges `zencodec::StopToken` into `enough::Stop`.
-struct StopBridge<'a>(Option<&'a zencodec::StopToken>);
+/// Bridges `zencodec::SharedPulse` into `enough::Stop`.
+struct StopBridge<'a>(Option<&'a zencodec::SharedPulse>);
 
 impl enough::Stop for StopBridge<'_> {
     fn check(&self) -> Result<(), enough::StopReason> {
         match self.0 {
-            Some(t) => t.check(),
+            Some(t) => enough::Stop::check(t),
             None => Ok(()),
         }
     }
     fn should_stop(&self) -> bool {
-        self.0.map(|t| t.should_stop()).unwrap_or(false)
+        self.0.is_some_and(enough::Stop::should_stop)
     }
 }
 
@@ -592,7 +593,7 @@ impl zencodec::encode::Encoder for WebpEncoder {
         CodecError::of(at!(Error::Unsupported(op)))
     }
 
-    fn encode(self, pixels: PixelSlice<'_>) -> Result<EncodeOutput, At<CodecError>> {
+    fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput, At<CodecError>> {
         (move || -> Result<EncodeOutput, At<Error>> {
             let (buf, mode, w, h, stride_bytes) = pixels_to_webp_input(&pixels)?;
             self.limits
@@ -642,12 +643,11 @@ impl zencodec::encode::Encoder for WebpEncoder {
 pub struct WebpAnimationFrameEncoder {
     inner: Option<crate::AnimationEncoder>,
     config: EncoderConfig,
-    /// Stored at construction time but not currently propagated to
-    /// libwebp's animation encoder (which doesn't take a stop token).
-    /// Keep the field so `with_stop` from the EncodeJob still flows
-    /// through and a future libwebp/webpx version can wire it in.
-    #[allow(dead_code)]
-    stop: Option<zencodec::StopToken>,
+    /// The job's pulse, checked for cancellation before each frame and at
+    /// `finish` (libwebp's animation encoder takes no stop hook).
+    stop: Option<zencodec::SharedPulse>,
+    /// Rounds frame durations to WebP's whole milliseconds (24 bits).
+    timing: zencodec::animation::TimingQuantizer,
     icc: Option<Arc<[u8]>>,
     exif: Option<Arc<[u8]>>,
     xmp: Option<Arc<[u8]>>,
@@ -684,12 +684,43 @@ impl zencodec::encode::AnimationFrameEncoder for WebpAnimationFrameEncoder {
 
     fn push_frame(
         &mut self,
-        pixels: PixelSlice<'_>,
-        duration_ms: u32,
-        _stop: Option<&dyn enough::Stop>,
+        pixels: PixelView<'_>,
+        duration: zencodec::animation::FrameDuration,
+        pulse: Option<&dyn zencodec::Pulse>,
+    ) -> Result<zencodec::animation::FrameDuration, At<CodecError>> {
+        // WebP stores whole milliseconds, 24 bits per frame.
+        let mut timing = self.timing.clone();
+        let encoded = timing
+            .quantize(duration)
+            .map_err(|_| Self::reject(UnsupportedOperation::AnimationTiming))?;
+        self.push_frame_exact(pixels, encoded, pulse)?;
+        self.timing = timing;
+        Ok(encoded)
+    }
+
+    fn push_frame_exact(
+        &mut self,
+        pixels: PixelView<'_>,
+        duration: zencodec::animation::FrameDuration,
+        pulse: Option<&dyn zencodec::Pulse>,
     ) -> Result<(), At<CodecError>> {
+        let duration_ms = duration
+            .ticks_at(1000)
+            .ok()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&ms| ms <= 0x00ff_ffff)
+            .ok_or_else(|| Self::reject(UnsupportedOperation::AnimationTiming))?;
         (move || -> Result<(), At<Error>> {
-            let (buf, mode, w, h, _stride_bytes) = pixels_to_webp_input(&pixels)?;
+            for stop in [
+                self.stop.as_ref().map(|p| p as &dyn enough::Stop),
+                pulse.map(|p| p as &dyn enough::Stop),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                stop.check().map_err(|r| at!(Error::Stopped(r)))?;
+            }
+            let (buf, mode, w, h, stride_bytes) = pixels_to_webp_input(&pixels)?;
 
             self.limits
                 .check_dimensions(w, h)
@@ -733,7 +764,7 @@ impl zencodec::encode::AnimationFrameEncoder for WebpAnimationFrameEncoder {
                 _ => unreachable!(),
             };
             let row_bytes = (w as usize).saturating_mul(bpp);
-            let stride_bytes_usize = pixels.stride();
+            let stride_bytes_usize = stride_bytes as usize;
             let contiguous: Cow<'_, [u8]> = if stride_bytes_usize == row_bytes {
                 buf
             } else {
@@ -764,8 +795,20 @@ impl zencodec::encode::AnimationFrameEncoder for WebpAnimationFrameEncoder {
         .map_err(CodecError::of)
     }
 
-    fn finish(mut self, _stop: Option<&dyn enough::Stop>) -> Result<EncodeOutput, At<CodecError>> {
+    fn finish(
+        mut self,
+        pulse: Option<&dyn zencodec::Pulse>,
+    ) -> Result<EncodeOutput, At<CodecError>> {
         (move || -> Result<EncodeOutput, At<Error>> {
+            for stop in [
+                self.stop.as_ref().map(|p| p as &dyn enough::Stop),
+                pulse.map(|p| p as &dyn enough::Stop),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                stop.check().map_err(|r| at!(Error::Stopped(r)))?;
+            }
             let enc = self.inner.take().ok_or_else(|| {
                 at!(Error::InvalidConfig(
                     "AnimationFrameEncoder::finish called before any push_frame".into(),
@@ -803,14 +846,14 @@ impl zencodec::encode::AnimationFrameEncoder for WebpAnimationFrameEncoder {
 
     fn push_frame(
         &mut self,
-        _pixels: PixelSlice<'_>,
-        _duration_ms: u32,
-        _stop: Option<&dyn enough::Stop>,
-    ) -> Result<(), At<CodecError>> {
+        _pixels: PixelView<'_>,
+        _duration: zencodec::animation::FrameDuration,
+        _pulse: Option<&dyn zencodec::Pulse>,
+    ) -> Result<zencodec::animation::FrameDuration, At<CodecError>> {
         Err(Self::reject(UnsupportedOperation::AnimationEncode))
     }
 
-    fn finish(self, _stop: Option<&dyn enough::Stop>) -> Result<EncodeOutput, At<CodecError>> {
+    fn finish(self, _pulse: Option<&dyn zencodec::Pulse>) -> Result<EncodeOutput, At<CodecError>> {
         Err(Self::reject(UnsupportedOperation::AnimationEncode))
     }
 }
@@ -841,10 +884,10 @@ impl WebpDecoderConfig {
 
 static DECODE_FORMATS: &[ImageFormat] = &[ImageFormat::WebP];
 
-static DECODE_DESCRIPTORS: &[PixelDescriptor] = &[
-    PixelDescriptor::RGBA8_SRGB,
-    PixelDescriptor::BGRA8_SRGB,
-    PixelDescriptor::RGB8_SRGB,
+static DECODE_DESCRIPTORS: &[PixelFormat] = &[
+    PixelFormat::RGBA8_SRGB,
+    PixelFormat::BGRA8_SRGB,
+    PixelFormat::RGB8_SRGB,
 ];
 
 static DECODE_CAPABILITIES: zencodec::decode::DecodeCapabilities =
@@ -865,7 +908,7 @@ impl zencodec::decode::DecoderConfig for WebpDecoderConfig {
         DECODE_FORMATS
     }
 
-    fn supported_descriptors() -> &'static [PixelDescriptor] {
+    fn supported_pixel_formats() -> &'static [PixelFormat] {
         DECODE_DESCRIPTORS
     }
 
@@ -895,7 +938,7 @@ impl zencodec::decode::DecoderConfig for WebpDecoderConfig {
 /// Per-operation WebP decode job.
 pub struct WebpDecodeJob {
     config: WebpDecoderConfig,
-    stop: Option<zencodec::StopToken>,
+    stop: Option<zencodec::SharedPulse>,
     limits: ResourceLimits,
     /// How to handle the file's EXIF orientation. Under the default
     /// `Preserve`, pixels stay in stored order and `ImageInfo` reports the
@@ -943,22 +986,40 @@ fn attach_metadata(
 }
 
 /// The first of the caller's preferred formats webpx can decode to.
-fn pick_decode_descriptor(preferred: &[PixelDescriptor]) -> Option<PixelDescriptor> {
-    preferred.iter().copied().find(|&p| {
-        p == PixelDescriptor::RGBA8_SRGB
-            || p == PixelDescriptor::BGRA8_SRGB
-            || p == PixelDescriptor::RGB8_SRGB
-    })
+fn pick_decode_descriptor(preferred: &[PixelFormat]) -> Option<PixelFormat> {
+    preferred
+        .iter()
+        .find(|&p| {
+            *p == PixelFormat::RGBA8_SRGB
+                || *p == PixelFormat::BGRA8_SRGB
+                || *p == PixelFormat::RGB8_SRGB
+        })
+        .cloned()
 }
 
 /// The format a still decodes to when the caller has no usable preference:
 /// RGBA8 when the file has alpha, else RGB8 (as zenwebp does).
-fn native_descriptor(has_alpha: bool) -> PixelDescriptor {
+fn native_descriptor(has_alpha: bool) -> PixelFormat {
     if has_alpha {
-        PixelDescriptor::RGBA8_SRGB
+        PixelFormat::RGBA8_SRGB
     } else {
-        PixelDescriptor::RGB8_SRGB
+        PixelFormat::RGB8_SRGB
     }
+}
+
+/// Hand a tightly packed `w`×`h` image to `sink` (split into strips the
+/// sink accepts by `push_rows`).
+fn write_to_sink(
+    sink: &mut dyn DecodeRowSink,
+    bytes: &[u8],
+    w: u32,
+    h: u32,
+    format: &PixelFormat,
+) -> Result<(), zencodec::decode::SinkError> {
+    sink.begin(w, h, format.clone())?;
+    let rows = PixelView::from_bytes(bytes, w, h, format)?;
+    sink.push_rows(zencodec::decode::BatchMeta::final_rows(0), rows)?;
+    sink.finish()
 }
 
 // ── Orientation ─────────────────────────────────────────────────────────────
@@ -977,17 +1038,19 @@ fn native_descriptor(has_alpha: bool) -> PixelDescriptor {
 fn decode_still(
     data: &[u8],
     cfg: DecoderConfig,
-    descriptor: PixelDescriptor,
+    descriptor: &PixelFormat,
     animated: bool,
 ) -> Result<(Vec<u8>, u32, u32), At<Error>> {
     if animated {
         return first_frame(data, &cfg, descriptor);
     }
     let dec = crate::Decoder::new(data)?.config(cfg);
-    match descriptor {
-        PixelDescriptor::BGRA8_SRGB => dec.decode_bgra_raw(),
-        PixelDescriptor::RGB8_SRGB => dec.decode_rgb_raw(),
-        _ => dec.decode_rgba_raw(),
+    if *descriptor == PixelFormat::BGRA8_SRGB {
+        dec.decode_bgra_raw()
+    } else if *descriptor == PixelFormat::RGB8_SRGB {
+        dec.decode_rgb_raw()
+    } else {
+        dec.decode_rgba_raw()
     }
 }
 
@@ -995,7 +1058,7 @@ fn decode_still(
 fn first_frame(
     data: &[u8],
     cfg: &DecoderConfig,
-    descriptor: PixelDescriptor,
+    descriptor: &PixelFormat,
 ) -> Result<(Vec<u8>, u32, u32), At<Error>> {
     // libwebp's animation decoder has none of the still decoder's output
     // options; reject them rather than ignore them.
@@ -1012,14 +1075,14 @@ fn first_frame(
                 .into(),
         )));
     }
-    let mode = if descriptor == PixelDescriptor::BGRA8_SRGB {
+    let mode = if *descriptor == PixelFormat::BGRA8_SRGB {
         ColorMode::Bgra
     } else {
         ColorMode::Rgba
     };
     let mut dec = crate::AnimationDecoder::with_options_limits(data, mode, false, &cfg.limits)?;
     let frame = dec.next_frame()?.ok_or_else(|| at!(Error::InvalidWebP))?;
-    let px = if descriptor == PixelDescriptor::RGB8_SRGB {
+    let px = if *descriptor == PixelFormat::RGB8_SRGB {
         frame
             .data
             .as_chunks::<4>()
@@ -1037,7 +1100,7 @@ fn first_frame(
 fn first_frame(
     _data: &[u8],
     _cfg: &DecoderConfig,
-    _descriptor: PixelDescriptor,
+    _descriptor: &PixelFormat,
 ) -> Result<(Vec<u8>, u32, u32), At<Error>> {
     Err(at!(Error::Unsupported(
         UnsupportedOperation::AnimationDecode
@@ -1116,7 +1179,7 @@ impl WebpDecodeJob {
     fn native_animation_frame_decoder(
         self,
         _data: Cow<'_, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<WebpAnimationFrameDecoder, At<Error>> {
         #[cfg(not(feature = "animation"))]
         {
@@ -1128,13 +1191,16 @@ impl WebpDecodeJob {
         {
             // libwebp's animation decoder only produces RGBA / BGRA;
             // map preferred descriptor to one of those.
-            let mode = match pick_decode_descriptor(_preferred) {
-                Some(PixelDescriptor::BGRA8_SRGB) => ColorMode::Bgra,
-                _ => ColorMode::Rgba,
+            let mode = if pick_decode_descriptor(_preferred)
+                .is_some_and(|p| p == PixelFormat::BGRA8_SRGB)
+            {
+                ColorMode::Bgra
+            } else {
+                ColorMode::Rgba
             };
             let descriptor = match mode {
-                ColorMode::Bgra => PixelDescriptor::BGRA8_SRGB,
-                _ => PixelDescriptor::RGBA8_SRGB,
+                ColorMode::Bgra => PixelFormat::BGRA8_SRGB,
+                _ => PixelFormat::RGBA8_SRGB,
             };
             let owned = _data.into_owned();
             let limits = Limits::from(self.limits);
@@ -1172,7 +1238,7 @@ impl WebpDecodeJob {
     fn native_streaming_decoder(
         self,
         _data: Cow<'_, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<WebpStreamingDecoder, At<Error>> {
         #[cfg(not(feature = "streaming"))]
         {
@@ -1247,7 +1313,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
     type StreamDec = WebpStreamingDecoder;
     type AnimationFrameDec = WebpAnimationFrameDecoder;
 
-    fn with_stop(mut self, stop: zencodec::StopToken) -> Self {
+    fn with_pulse(mut self, stop: zencodec::SharedPulse) -> Self {
         self.stop = Some(stop);
         self
     }
@@ -1284,10 +1350,14 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
         self.native_output_info(data).map_err(CodecError::of)
     }
 
+    fn wrap_sink_error(e: zencodec::decode::SinkError) -> At<CodecError> {
+        CodecError::of(at!(Error::InvalidInput(format!("sink error: {e}"))))
+    }
+
     fn decoder(
         self,
         data: Cow<'a, [u8]>,
-        preferred: &[PixelDescriptor],
+        preferred: &[PixelFormat],
     ) -> Result<WebpDecoder<'a>, At<CodecError>> {
         let chosen = pick_decode_descriptor(preferred);
         Ok(WebpDecoder {
@@ -1304,56 +1374,47 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
         self,
         data: Cow<'a, [u8]>,
         sink: &mut dyn DecodeRowSink,
-        preferred: &[PixelDescriptor],
+        preferred: &[PixelFormat],
     ) -> Result<OutputInfo, At<CodecError>> {
-        (move || -> Result<OutputInfo, At<Error>> {
-            // Decode normally, then hand the bytes to the sink as a single
-            // strip. A future iteration could push the libwebp decoder
+        (move || -> Result<_, At<Error>> {
+            // Decode normally, then hand the bytes to the sink in strips. A future iteration could push the libwebp decoder
             // through scanlines, but row-level WebP decoding requires the
             // incremental API plus more bookkeeping than we want here.
             let dec_job = self;
             let mut info_z = dec_job.native_output_info(&data)?;
-            let chosen = pick_decode_descriptor(preferred).unwrap_or(info_z.native_format);
-            info_z.native_format = chosen;
+            let chosen =
+                pick_decode_descriptor(preferred).unwrap_or_else(|| info_z.native_format.clone());
+            info_z.native_format = chosen.clone();
             info_z.has_alpha = chosen.has_alpha();
             let dec = WebpDecoder {
                 data,
                 config: dec_job.config.inner,
                 stop: dec_job.stop,
-                chosen: Some(chosen),
+                chosen: Some(chosen.clone()),
                 limits: Limits::from(dec_job.limits),
                 orientation: dec_job.orientation,
             };
             let out = dec.native_decode()?;
             let buf = out.into_buffer();
-            let src = buf.as_slice();
-            let w = src.width();
-            let h = src.rows();
-            sink.begin(w, h, chosen)
-                .map_err(|e| at!(Error::InvalidInput(format!("sink begin: {e}"))))?;
-            let mut dst = sink
-                .provide_next_buffer(0, h, w, chosen)
-                .map_err(|e| at!(Error::InvalidInput(format!("sink provide: {e}"))))?;
-            let src_bytes = src.as_strided_bytes();
-            let bpp = chosen.bytes_per_pixel();
-            let row_bytes = (w as usize).saturating_mul(bpp);
-            let src_stride = src.stride();
-            for y in 0..h as usize {
-                let src_row = &src_bytes[y * src_stride..y * src_stride + row_bytes];
-                let dst_row = dst.row_mut(y as u32);
-                dst_row[..row_bytes].copy_from_slice(src_row);
-            }
-            sink.finish()
-                .map_err(|e| at!(Error::InvalidInput(format!("sink finish: {e}"))))?;
-            Ok(info_z)
+            let (w, h) = (buf.width(), buf.height());
+            let bytes = buf
+                .as_view()
+                .to_contiguous_bytes()
+                .map_err_at(|e| Error::InvalidInput(format!("{e:?}")))?
+                .into_owned();
+            Ok((info_z, bytes, w, h, chosen))
         })()
         .map_err(CodecError::of)
+        .and_then(|(info_z, bytes, w, h, chosen)| {
+            write_to_sink(sink, &bytes, w, h, &chosen).map_err(Self::wrap_sink_error)?;
+            Ok(info_z)
+        })
     }
 
     fn streaming_decoder(
         self,
         _data: Cow<'a, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<WebpStreamingDecoder, At<CodecError>> {
         self.native_streaming_decoder(_data, _preferred)
             .map_err(CodecError::of)
@@ -1362,7 +1423,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
     fn animation_frame_decoder(
         self,
         _data: Cow<'a, [u8]>,
-        _preferred: &[PixelDescriptor],
+        _preferred: &[PixelFormat],
     ) -> Result<WebpAnimationFrameDecoder, At<CodecError>> {
         self.native_animation_frame_decoder(_data, _preferred)
             .map_err(CodecError::of)
@@ -1373,9 +1434,9 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
 pub struct WebpDecoder<'a> {
     data: Cow<'a, [u8]>,
     config: DecoderConfig,
-    stop: Option<zencodec::StopToken>,
+    stop: Option<zencodec::SharedPulse>,
     /// The caller's preferred format; `None`: the file's native one.
-    chosen: Option<PixelDescriptor>,
+    chosen: Option<PixelFormat>,
     limits: Limits,
     orientation: OrientationHint,
 }
@@ -1384,10 +1445,12 @@ impl WebpDecoder<'_> {
     fn native_decode(self) -> Result<DecodeOutput, At<Error>> {
         let _ = &self.stop;
         let file = crate::ImageInfo::from_webp(&self.data)?;
-        let chosen = self.chosen.unwrap_or(native_descriptor(file.has_alpha));
+        let descriptor = self
+            .chosen
+            .clone()
+            .unwrap_or_else(|| native_descriptor(file.has_alpha));
         let cfg = self.config.clone().limits(self.limits);
-        let descriptor = chosen;
-        let (bytes, w, h) = decode_still(&self.data, cfg, descriptor, file.has_animation)?;
+        let (bytes, w, h) = decode_still(&self.data, cfg, &descriptor, file.has_animation)?;
 
         // Describe the file (alpha flag, sequence, metadata) as `probe`
         // does, not the output layout; only the dimensions come from the
@@ -1407,7 +1470,7 @@ impl WebpDecoder<'_> {
             info.orientation,
         );
         let info = orient_info(info, self.orientation);
-        let buf = PixelBuffer::from_vec(bytes, w, h, descriptor)
+        let buf = PixelBuf::from_bytes(bytes, w, h, descriptor)
             .map_err_at(|inner| Error::InvalidInput(format!("{inner:?}")))?;
         Ok(DecodeOutput::new(buf, info))
     }
@@ -1433,7 +1496,7 @@ impl zencodec::decode::Decode for WebpDecoder<'_> {
 #[cfg(feature = "streaming")]
 pub struct WebpStreamingDecoder {
     data: Vec<u8>,
-    descriptor: PixelDescriptor,
+    descriptor: PixelFormat,
     info: ImageInfo,
     config: DecoderConfig,
     limits: Limits,
@@ -1446,14 +1509,14 @@ pub struct WebpStreamingDecoder {
 
 #[cfg(feature = "streaming")]
 impl WebpStreamingDecoder {
-    fn native_next_batch(&mut self) -> Result<Option<(u32, PixelSlice<'_>)>, At<Error>> {
+    fn native_next_batch(&mut self) -> Result<Option<(u32, PixelView<'_>)>, At<Error>> {
         if self.emitted {
             return Ok(None);
         }
         if self.decoded.is_none() {
             let cfg = self.config.clone().limits(self.limits);
             let animated = crate::ImageInfo::from_webp(&self.data)?.has_animation;
-            let (bytes, w, h) = decode_still(&self.data, cfg, self.descriptor, animated)?;
+            let (bytes, w, h) = decode_still(&self.data, cfg, &self.descriptor, animated)?;
             self.decoded = Some(orient_decoded(
                 bytes,
                 w,
@@ -1466,7 +1529,7 @@ impl WebpStreamingDecoder {
         self.emitted = true;
         let (bytes, w, h) = self.decoded.as_ref().unwrap();
         let stride_bytes = (*w as usize).saturating_mul(self.descriptor.bytes_per_pixel());
-        let slice = PixelSlice::new(bytes, *w, *h, stride_bytes, self.descriptor)
+        let slice = PixelView::new(bytes, *w, *h, stride_bytes, &self.descriptor)
             .map_err_at(|inner| Error::InvalidInput(format!("{inner:?}")))?;
         Ok(Some((0, slice)))
     }
@@ -1476,7 +1539,7 @@ impl WebpStreamingDecoder {
 impl zencodec::decode::StreamingDecode for WebpStreamingDecoder {
     type Error = At<CodecError>;
 
-    fn next_batch(&mut self) -> Result<Option<(u32, PixelSlice<'_>)>, At<CodecError>> {
+    fn next_batch(&mut self) -> Result<Option<(u32, PixelView<'_>)>, At<CodecError>> {
         self.native_next_batch().map_err(CodecError::of)
     }
 
@@ -1495,7 +1558,7 @@ pub struct WebpStreamingDecoder {
 impl zencodec::decode::StreamingDecode for WebpStreamingDecoder {
     type Error = At<CodecError>;
 
-    fn next_batch(&mut self) -> Result<Option<(u32, PixelSlice<'_>)>, At<CodecError>> {
+    fn next_batch(&mut self) -> Result<Option<(u32, PixelView<'_>)>, At<CodecError>> {
         Err(CodecError::of(at!(Error::Unsupported(
             UnsupportedOperation::RowLevelDecode
         ))))
@@ -1515,7 +1578,7 @@ pub struct WebpAnimationFrameDecoder {
     /// libwebp's demuxer keeps a raw pointer into this slice.
     _data: Vec<u8>,
     info: ImageInfo,
-    descriptor: PixelDescriptor,
+    descriptor: PixelFormat,
     /// Transform applied to every composited frame (`Identity` unless an
     /// orientation hint bakes).
     bake: Orientation,
@@ -1552,7 +1615,7 @@ impl WebpAnimationFrameDecoder {
             Some(f) => f,
             None => return Ok(None),
         };
-        // Cache pixels so the returned PixelSlice can borrow safely.
+        // Cache pixels so the returned PixelView can borrow safely.
         let (pixels, w, h) = if self.bake.is_identity() {
             (frame.data, frame.width, frame.height)
         } else {
@@ -1571,12 +1634,12 @@ impl WebpAnimationFrameDecoder {
         self.last_height = h;
         let stride_bytes =
             (self.last_width as usize).saturating_mul(self.descriptor.bytes_per_pixel());
-        let slice = PixelSlice::new(
+        let slice = PixelView::new(
             &self.last_pixels,
             self.last_width,
             self.last_height,
             stride_bytes,
-            self.descriptor,
+            &self.descriptor,
         )
         .map_err_at(|inner| Error::InvalidInput(format!("{inner:?}")))?;
         let frame_index = self.next_index;
@@ -1603,44 +1666,21 @@ impl zencodec::decode::AnimationFrameDecoder for WebpAnimationFrameDecoder {
 
     fn render_next_frame(
         &mut self,
-        stop: Option<&dyn enough::Stop>,
+        pulse: Option<&dyn zencodec::Pulse>,
     ) -> Result<Option<zencodec::decode::AnimationFrame<'_>>, At<CodecError>> {
-        self.native_render_next_frame(stop).map_err(CodecError::of)
+        self.native_render_next_frame(pulse.map(|p| p as &dyn enough::Stop))
+            .map_err(CodecError::of)
     }
 
     fn render_next_frame_to_sink(
         &mut self,
-        stop: Option<&dyn enough::Stop>,
+        pulse: Option<&dyn zencodec::Pulse>,
         sink: &mut dyn DecodeRowSink,
     ) -> Result<Option<OutputInfo>, At<CodecError>> {
-        (move || -> Result<Option<OutputInfo>, At<Error>> {
-            let descriptor = self.descriptor;
-            let frame = match self.native_render_next_frame(stop)? {
-                Some(f) => f,
-                None => return Ok(None),
-            };
-            let pixels = frame.pixels();
-            let w = pixels.width();
-            let h = pixels.rows();
-            sink.begin(w, h, descriptor)
-                .map_err(|e| at!(Error::InvalidInput(format!("sink begin: {e}"))))?;
-            let mut dst = sink
-                .provide_next_buffer(0, h, w, descriptor)
-                .map_err(|e| at!(Error::InvalidInput(format!("sink provide: {e}"))))?;
-            let bpp = descriptor.bytes_per_pixel();
-            let row_bytes = (w as usize).saturating_mul(bpp);
-            let src_bytes = pixels.as_strided_bytes();
-            let src_stride = pixels.stride();
-            for y in 0..h as usize {
-                let src_row = &src_bytes[y * src_stride..y * src_stride + row_bytes];
-                let dst_row = dst.row_mut(y as u32);
-                dst_row[..row_bytes].copy_from_slice(src_row);
-            }
-            sink.finish()
-                .map_err(|e| at!(Error::InvalidInput(format!("sink finish: {e}"))))?;
-            Ok(Some(OutputInfo::full_decode(w, h, descriptor)))
-        })()
-        .map_err(CodecError::of)
+        // Frame timing rides on the returned `OutputInfo`.
+        let bake = self.bake;
+        Ok(zencodec::helpers::copy_frame_to_sink(self, pulse, sink)?
+            .map(|info| info.with_orientation_applied(bake)))
     }
 
     fn frame_count(&self) -> Option<u32> {
@@ -1674,7 +1714,7 @@ impl zencodec::decode::AnimationFrameDecoder for WebpAnimationFrameDecoder {
 
     fn render_next_frame(
         &mut self,
-        _stop: Option<&dyn enough::Stop>,
+        _pulse: Option<&dyn zencodec::Pulse>,
     ) -> Result<Option<zencodec::decode::AnimationFrame<'_>>, At<CodecError>> {
         Err(CodecError::of(at!(Error::Unsupported(
             UnsupportedOperation::AnimationDecode
@@ -1683,7 +1723,7 @@ impl zencodec::decode::AnimationFrameDecoder for WebpAnimationFrameDecoder {
 
     fn render_next_frame_to_sink(
         &mut self,
-        _stop: Option<&dyn enough::Stop>,
+        _pulse: Option<&dyn zencodec::Pulse>,
         _sink: &mut dyn zencodec::decode::DecodeRowSink,
     ) -> Result<Option<OutputInfo>, At<CodecError>> {
         Err(CodecError::of(at!(Error::Unsupported(

@@ -20,10 +20,10 @@ use-zenwebp = ["dep:zenwebp"]
 
 [dependencies]
 webpx = { path = "../..", features = ["zencodec"], optional = true }
-zenwebp = { version = "0.4", features = ["zencodec"], optional = true }
-zencodec = "0.1.13"
-zenpixels = { version = "0.2.10", default-features = false }
+# zenwebp's `zencodec` module is always built (no feature since 0.5).
+zenwebp = { version = "0.5", optional = true }
+zencodec = "0.2.0"
+zenpixels = { version = "0.6.0", default-features = false }
 
-# Lock both backends to the same zencodec/zenpixels minor lines so trait
-# impls land on a single semver-compat resolution. Both crates pin
-# zencodec=0.1.13 and zenpixels=0.2.10 explicitly.
+# Both backends depend on zencodec 0.2 and zenpixels 0.6, so their trait
+# impls resolve to the same crates.

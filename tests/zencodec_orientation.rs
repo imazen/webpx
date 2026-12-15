@@ -7,10 +7,12 @@ use std::borrow::Cow;
 use webpx::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
 #[cfg(feature = "streaming")]
 use zencodec::decode::StreamingDecode as _;
-use zencodec::decode::{Decode as _, DecodeJob as _, DecodeRowSink, DecoderConfig as _, SinkError};
+use zencodec::decode::{
+    Decode as _, DecodeJob as _, DecodeRowSink, DecoderConfig as _, RowStrip, SinkError,
+};
 use zencodec::encode::{EncodeJob as _, Encoder as _, EncoderConfig as _};
-use zencodec::{Metadata, MetadataPolicy, Orientation, OrientationHint};
-use zenpixels::{PixelDescriptor, PixelSlice, PixelSliceMut};
+use zencodec::{Metadata, Orientation, OrientationHint};
+use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 const W: u32 = 5;
 const H: u32 = 3;
@@ -28,7 +30,7 @@ fn render(px: &[u8], w: u32, h: u32, o: Orientation) -> (Vec<u8>, u32, u32) {
     let mut out = vec![0u8; px.len()];
     for sy in 0..h {
         for sx in 0..w {
-            let (dx, dy) = o.forward_map(sx, sy, w, h);
+            let (dx, dy) = o.map_pixel_coordinates((sx, sy), (w, h));
             let s = ((sy * w + sx) * 4) as usize;
             let d = ((dy * ow + dx) * 4) as usize;
             out[d..d + 4].copy_from_slice(&px[s..s + 4]);
@@ -39,10 +41,10 @@ fn render(px: &[u8], w: u32, h: u32, o: Orientation) -> (Vec<u8>, u32, u32) {
 
 fn encode(meta: Metadata) -> Vec<u8> {
     let px = image();
-    let slice = PixelSlice::new(&px, W, H, W as usize * 4, PixelDescriptor::RGBA8_SRGB).unwrap();
+    let slice = PixelView::new(&px, W, H, W as usize * 4, PixelFormat::RGBA8_SRGB).unwrap();
     WebpEncoderConfig::lossless()
         .job()
-        .with_metadata_policy(meta, MetadataPolicy::PreserveExact)
+        .with_unfiltered_metadata(meta)
         .encoder()
         .unwrap()
         .encode(slice)
@@ -50,9 +52,9 @@ fn encode(meta: Metadata) -> Vec<u8> {
         .into_vec()
 }
 
-fn packed(ps: &PixelSlice<'_>) -> Vec<u8> {
-    let rb = ps.width() as usize * ps.descriptor().bytes_per_pixel();
-    (0..ps.rows())
+fn packed(ps: &PixelView<'_>) -> Vec<u8> {
+    let rb = ps.width() as usize * ps.format().bytes_per_pixel();
+    (0..ps.height())
         .flat_map(|y| ps.row(y)[..rb].to_vec())
         .collect()
 }
@@ -68,21 +70,21 @@ struct Collect {
 }
 
 impl DecodeRowSink for Collect {
-    fn begin(&mut self, w: u32, h: u32, d: PixelDescriptor) -> Result<(), SinkError> {
+    fn begin(&mut self, w: u32, h: u32, d: PixelFormat) -> Result<(), SinkError> {
         self.w = w;
         self.buf = vec![0; (w * h) as usize * d.bytes_per_pixel()];
         Ok(())
     }
     fn provide_next_buffer(
         &mut self,
-        y: u32,
-        h: u32,
-        w: u32,
-        d: PixelDescriptor,
-    ) -> Result<PixelSliceMut<'_>, SinkError> {
+        strip: RowStrip,
+        d: &PixelFormat,
+    ) -> Result<PixelViewMut<'_>, SinkError> {
+        let (y, h, w) = (strip.y, strip.height, strip.width);
+        let d = d.clone();
         let stride = w as usize * d.bytes_per_pixel();
         let range = y as usize * stride..(y + h) as usize * stride;
-        Ok(PixelSliceMut::new(&mut self.buf[range], w, h, stride, d).unwrap())
+        Ok(PixelViewMut::new(&mut self.buf[range], w, h, stride, d).unwrap())
     }
 }
 
@@ -133,7 +135,7 @@ fn every_decode_path_honors_every_hint() {
             assert_eq!(oi.orientation_applied, t, "{ctx} output_info");
 
             let out = job(hint)
-                .decoder(Cow::Borrowed(&webp), &[PixelDescriptor::RGBA8_SRGB])
+                .decoder(Cow::Borrowed(&webp), &[PixelFormat::RGBA8_SRGB])
                 .unwrap()
                 .decode()
                 .unwrap();
@@ -143,12 +145,12 @@ fn every_decode_path_honors_every_hint() {
                 "{ctx} decode info"
             );
             let buf = out.into_buffer();
-            assert_eq!(packed(&buf.as_slice()), want, "{ctx} decode pixels");
+            assert_eq!(packed(&buf.as_view()), want, "{ctx} decode pixels");
 
             #[cfg(feature = "streaming")]
             {
                 let mut sd = job(hint)
-                    .streaming_decoder(Cow::Borrowed(&webp), &[PixelDescriptor::RGBA8_SRGB])
+                    .streaming_decoder(Cow::Borrowed(&webp), &[PixelFormat::RGBA8_SRGB])
                     .unwrap();
                 assert_eq!(
                     (sd.info().width, sd.info().height),
@@ -161,11 +163,7 @@ fn every_decode_path_honors_every_hint() {
 
             let mut sink = Collect::default();
             let pi = job(hint)
-                .push_decoder(
-                    Cow::Borrowed(&webp),
-                    &mut sink,
-                    &[PixelDescriptor::RGBA8_SRGB],
-                )
+                .push_decoder(Cow::Borrowed(&webp), &mut sink, &[PixelFormat::RGBA8_SRGB])
                 .unwrap();
             assert_eq!((pi.width, pi.height), (ww, wh), "{ctx} push info");
             assert_eq!((sink.w, &sink.buf), (ww, &want), "{ctx} push pixels");
@@ -189,7 +187,7 @@ fn baking_rewrites_the_exif_tag() {
 #[test]
 fn encode_writes_orientation_and_keeps_other_exif() {
     // A caller blob without an orientation tag gains one; its other tags stay.
-    let mut ex = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+    let mut ex = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
     ex.set_copyright("(C) test");
     let blob = ex.to_bytes();
     let webp = encode(
@@ -198,7 +196,7 @@ fn encode_writes_orientation_and_keeps_other_exif() {
             .with_orientation(Orientation::FlipV),
     );
     let exif = webpx::get_exif(&webp).unwrap().unwrap();
-    let parsed = zencodec::exif::Exif::parse(&exif).unwrap();
+    let parsed = zenmeta::exif::Exif::parse(&exif).unwrap();
     assert_eq!(parsed.orientation(), Some(Orientation::FlipV));
     assert_eq!(parsed.copyright().as_deref(), Some("(C) test"));
     assert_eq!(
@@ -218,21 +216,23 @@ fn animation_frames_honor_the_hint() {
     let b: Vec<u8> = a.iter().map(|v| v.wrapping_add(77) | 1).collect();
     let mut enc = WebpEncoderConfig::lossless()
         .job()
-        .with_metadata_policy(
-            Metadata::none().with_orientation(Orientation::Rotate90),
-            MetadataPolicy::PreserveExact,
-        )
+        .with_unfiltered_metadata(Metadata::none().with_orientation(Orientation::Rotate90))
         .animation_frame_encoder()
         .unwrap();
     for px in [&a, &b] {
-        let s = PixelSlice::new(px, W, H, W as usize * 4, PixelDescriptor::RGBA8_SRGB).unwrap();
-        enc.push_frame(s, 100, None).unwrap();
+        let s = PixelView::new(px, W, H, W as usize * 4, PixelFormat::RGBA8_SRGB).unwrap();
+        enc.push_frame(
+            s,
+            zencodec::animation::FrameDuration::from_millis(100),
+            None,
+        )
+        .unwrap();
     }
     let webp = enc.finish(None).unwrap().into_vec();
     for hint in HINTS {
         let t = baked(hint, Orientation::Rotate90);
         let mut dec = job(hint)
-            .animation_frame_decoder(Cow::Borrowed(&webp), &[PixelDescriptor::RGBA8_SRGB])
+            .animation_frame_decoder(Cow::Borrowed(&webp), &[PixelFormat::RGBA8_SRGB])
             .unwrap();
         let (ww, wh) = t.output_dimensions(W, H);
         assert_eq!((dec.info().width, dec.info().height), (ww, wh), "{hint:?}");

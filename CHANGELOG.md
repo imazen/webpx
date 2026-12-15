@@ -4,6 +4,26 @@
 
 ### QUEUED BREAKING CHANGES
 
+- Dependencies: `zencodec` 0.2 (was 0.1) and `zenpixels` 0.6 (was 0.2), the
+  lines zenwebp 0.5 uses, so `webpx::zencodec` and `zenwebp::zencodec` stay
+  swappable (`examples-crates/zencodec-swap-demo` builds against both).
+  `webpx::Orientation` is now zenpixels 0.6's type. The `zencodec` feature
+  adds `zenmeta` 0.1 (MIT/Apache) for the EXIF orientation rewrite on encode.
+  Migration, following zencodec 0.2's API:
+  - `PixelDescriptor`/`PixelSlice`/`PixelBuffer` are zenpixels'
+    `PixelFormat`/`PixelView`/`PixelBuf`; `supported_descriptors()` is
+    `supported_pixel_formats()`.
+  - Quality and lossless left the `EncoderConfig` trait: use
+    `WebpEncoderConfig::with_calibrated_quality` / `calibrated_quality` and
+    `with_lossless_mode`, as in zenwebp, or the trait's `with_fidelity`.
+  - Jobs take `with_pulse(SharedPulse)` (was `with_stop(StopToken)`);
+    `with_metadata` is `with_unfiltered_metadata`.
+  - Animation `push_frame` takes a `FrameDuration` and returns the duration
+    written (whole milliseconds, at most 2^24-1); the job's pulse is now
+    checked before each frame and at `finish`. `render_next_frame_to_sink`
+    reports the frame's timing.
+  - `WebpEncodeJob::row_encoder` is unsupported (libwebp encodes whole
+    frames); `buffered_row_encoder` collects the rows and encodes at finish.
 - zencodec: every trait impl's `type Error` is `At<zencodec::CodecError>`
   (the zencodec error envelope, as zenwebp uses) instead of
   `At<webpx::Error>`. The `webpx::Error` is the envelope's `detail()`, the

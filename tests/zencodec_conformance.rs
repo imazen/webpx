@@ -87,8 +87,9 @@ fn capability_honesty() {
 #[test]
 fn errors_are_categorized() {
     use std::borrow::Cow;
+    use zencodec::ErrorCategory;
     use zencodec::decode::{DecodeJob as _, DecoderConfig as _};
-    use zencodec::{CategorizedError as _, ErrorCategory, ImageError};
+    use zencodec::errors::{CategorizedError as _, ImageError};
     let err = match WebpDecoderConfig::new()
         .job()
         .decoder(Cow::Borrowed(b"RIFF\x10\0\0\0WEBPVP8 garbage!!"), &[])
@@ -155,7 +156,12 @@ fn decode_truncation_series() {
             .animation_frame_encoder()
             .unwrap();
         for f in frames() {
-            enc.push_frame(f.as_slice(), 50, None).unwrap();
+            enc.push_frame(
+                f.as_slice(),
+                zencodec::animation::FrameDuration::from_millis(50),
+                None,
+            )
+            .unwrap();
         }
         let anim = enc.finish(None).unwrap();
         ok(tk::check_decode_truncation_series(

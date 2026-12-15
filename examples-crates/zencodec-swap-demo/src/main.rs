@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use zencodec::ImageFormat;
     use zencodec::decode::{Decode, DecodeJob, DecoderConfig};
     use zencodec::encode::{EncodeJob, Encoder, EncoderConfig};
-    use zenpixels::{PixelDescriptor, PixelSlice};
+    use zenpixels::{PixelFormat, PixelView};
 
     #[cfg(feature = "use-webpx")]
     let backend = "webpx (libwebp FFI)";
@@ -59,15 +59,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // ── Encode ───────────────────────────────────────────────────────
-    let cfg = WebpEncoderConfig::lossy().with_generic_quality(85.0);
-    assert_eq!(cfg.generic_quality(), Some(85.0));
+    let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(85.0);
+    assert_eq!(cfg.calibrated_quality(), Some(85.0));
     let encoder = cfg.job().encoder()?;
-    let pixels = PixelSlice::new(
+    let pixels = PixelView::new(
         &rgba,
         width,
         height,
         (width * 4) as usize,
-        PixelDescriptor::RGBA8_SRGB,
+        PixelFormat::RGBA8_SRGB,
     )?;
     let webp = encoder.encode(pixels)?.into_vec();
     println!("encoded {} bytes of WebP", webp.len());
@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ── Decode ───────────────────────────────────────────────────────
     let decoder = djob.decoder(
         std::borrow::Cow::Borrowed(&webp),
-        &[PixelDescriptor::RGBA8_SRGB],
+        &[PixelFormat::RGBA8_SRGB],
     )?;
     let result = decoder.decode()?;
     println!(

@@ -18,7 +18,7 @@ pub(crate) fn orient_pixels(
     for sy in 0..h {
         let row = &src[sy as usize * stride..][..w as usize * bpp];
         for (sx, px) in (0..w).zip(row.chunks_exact(bpp)) {
-            let (dx, dy) = o.forward_map(sx, sy, w, h);
+            let (dx, dy) = o.map_pixel_coordinates((sx, sy), (w, h));
             let d = (dy as usize * ow as usize + dx as usize) * bpp;
             out[d..d + bpp].copy_from_slice(px);
         }
