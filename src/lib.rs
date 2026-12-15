@@ -17,9 +17,15 @@
 //! `#![forbid(unsafe_code)]` so the whole class of FFI / memory-safety
 //! bug is structurally impossible.
 //!
-//! Performance and compression are essentially a wash: libwebp can be
-//! up to ~35 % faster on specific photos but up to ~2.5× slower on
-//! others; encoded-size difference is at most ~0.02 % — noise.
+//! In zenwebp's benchmarks against libwebp 1.6.0 (run through webpx), it
+//! decodes bit-exact and faster (6–15 % on lossy images, 4–35 % on
+//! lossless), and its lossy files are 0.3–2.6 % smaller at equal
+//! perceptual quality (BD-rate on three metrics, default method and up);
+//! its default lossy encode takes about 12–15 % longer. See
+//! [`vs_libwebp_2026-12-10.md`](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-10.md).
+//!
+//! webpx is Imazen support Tier 3 (best-effort), because zenwebp is the
+//! better alternative.
 //!
 //! The security argument is concrete: libwebp has a documented history
 //! of high-severity vulnerabilities (most notably CVE-2023-4863, an
