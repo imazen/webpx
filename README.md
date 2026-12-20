@@ -1,6 +1,14 @@
-# webpx ![CI](https://img.shields.io/github/actions/workflow/status/imazen/webpx/ci.yml?style=flat-square&label=CI) ![crates.io](https://img.shields.io/crates/v/webpx?style=flat-square) [![lib.rs](https://img.shields.io/crates/v/webpx?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/webpx) ![docs.rs](https://img.shields.io/docsrs/webpx?style=flat-square) ![license](https://img.shields.io/crates/l/webpx?style=flat-square)
+# webpx
 
-**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)**: 100% safe Rust (`#![forbid(unsafe_code)]`), decodes and encodes faster than upstream libwebp (bit-exact decode), and produces smaller lossy files at higher perceptual quality (`-3.4%` to `-4.4%` mean BD-rate across 5 perceptual metrics; [reproducible 75-image study](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md)). It implements the same `zencodec` API as `webpx`. (`zenwebp` is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0.)
+<!-- crates.io:skip-start -->
+![CI](https://img.shields.io/github/actions/workflow/status/imazen/webpx/ci.yml?branch=main&style=flat-square&label=CI)
+![crates.io](https://img.shields.io/crates/v/webpx?style=flat-square)
+[![lib.rs](https://img.shields.io/crates/v/webpx?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/webpx)
+![docs.rs](https://img.shields.io/docsrs/webpx?style=flat-square)
+![license](https://img.shields.io/crates/l/webpx?style=flat-square)
+<!-- crates.io:skip-end -->
+
+**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)**: pure safe-Rust WebP codec that decodes and encodes faster than upstream libwebp (bit-exact decode), and produces smaller lossy files at higher perceptual quality (`-3.4%` to `-4.4%` mean BD-rate across 5 perceptual metrics; [reproducible 75-image study](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md)). It implements the same `zencodec` 0.2 / `zenpixels` 0.6 API as `webpx` — see [Migrating to `zenwebp`](#migrating-to-zenwebp) below. (`zenwebp` is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0.)
 
 `webpx` is Imazen support Tier 3 (best-effort), because zenwebp is the better alternative.
 
@@ -10,9 +18,9 @@
 
 ## Background
 
-`webpx` started as an LLM-authored test harness for [`zenwebp`](https://github.com/imazen/zenwebp). zenwebp is a pure-Rust, `#![forbid(unsafe_code)]` reimplementation of libwebp; `webpx` is a thin wrapper over the reference libwebp C library, built to check zenwebp's output against libwebp's across the whole encode/decode surface. The two share a `zencodec` trait surface, so the same caller code runs against either — which is what makes that parity check work.
+`webpx` started as an LLM-authored test harness for [`zenwebp`](https://github.com/imazen/zenwebp). `zenwebp` is a pure safe-Rust reimplementation of libwebp; `webpx` is a thin wrapper over the reference libwebp C library, built to check `zenwebp`'s output against libwebp's across the whole encode/decode surface. The two share a `zencodec` 0.2 / `zenpixels` 0.6 trait surface, so the same caller code runs against either — which is what makes that parity check work.
 
-For new projects, prefer zenwebp: it's the pure-Rust path, with no C dependency or FFI. `webpx` stays published and maintained for callers who specifically need libwebp.
+For new projects, prefer `zenwebp`: it's the pure safe-Rust path, with no C dependency or FFI. `webpx` stays published and maintained for callers who specifically need libwebp.
 
 ## Install
 
@@ -71,7 +79,7 @@ let webp = Encoder::new_rgba(&rgba, 2, 2)
 
 ## Resource limits & cancellation
 
-Decoding untrusted uploads needs bounded resource use, and `webpx` enforces a `Limits` policy on every decode path so a hostile file can't exhaust memory. That is denial-of-service protection, not a memory-safety guarantee — `webpx` decodes through libwebp's C code over FFI, so that exposure is libwebp's; for a pure-Rust decoder without it, use [`zenwebp`](https://github.com/imazen/zenwebp). The cancellation support below is encode-only.
+Decoding untrusted uploads needs bounded resource use, and `webpx` enforces a `Limits` policy on every decode path so a hostile file can't exhaust memory. That is denial-of-service protection, not a memory-safety guarantee — `webpx` decodes through libwebp's C code over FFI, so that exposure is libwebp's; for a pure safe-Rust decoder without it, use [`zenwebp`](https://github.com/imazen/zenwebp). The cancellation support below is encode-only.
 
 ### Decoding untrusted input
 
@@ -324,6 +332,52 @@ webpx = { version = "0.5.0", default-features = false, features = ["decode", "en
 | `Icon` | Small images, color preservation. |
 | `Text` | Screenshots, crisp text. |
 
+## Migrating to `zenwebp`
+
+### Via `zencodec` (one-line swap)
+
+Both `webpx 0.5` (`features = ["zencodec"]`) and `zenwebp 0.5` implement the exact same [`zencodec`](https://docs.rs/zencodec) 0.2 and [`zenpixels`](https://docs.rs/zenpixels) 0.6 trait surface (`WebpEncoderConfig`, `WebpDecoderConfig`, `At<zencodec::CodecError>`, native opaque `RGB8` / alpha `RGBA8` defaults). Change only the dependency and import:
+
+```toml
+# Cargo.toml
+# webpx = { version = "0.5", features = ["zencodec"] }
+zenwebp = "0.5"
+```
+
+```rust
+// Change one line:
+// use webpx::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
+use zenwebp::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
+```
+
+See [`examples-crates/zencodec-swap-demo`](https://github.com/imazen/webpx/tree/main/examples-crates/zencodec-swap-demo) for a runnable binary that compiles the exact same `main()` against either backend.
+
+### From `webpx`'s native API
+
+| `webpx` | `zenwebp` |
+|---|---|
+| `webpx::decode_rgba(&bytes)` / `decode_rgb` / `_into` | `zenwebp::oneshot::decode_rgba(&bytes)` / `decode_rgb` / `_into` |
+| `Decoder::new(&bytes)?.config(cfg).decode_rgba_raw()` | `DecodeRequest::new(&DecodeConfig::default().limits(limits), &bytes).decode_rgba()` |
+| `Encoder::new_rgba(&px, w, h).quality(85.0).encode(stop)` | `EncodeRequest::lossy(&LossyConfig::new().with_quality(85.0), &px, PixelLayout::Rgba8, w, h).with_stop(&stop).encode()` |
+| `Encoder::new_rgba(&px, w, h).lossless(true).encode(stop)` | `EncodeRequest::lossless(&LosslessConfig::new(), &px, PixelLayout::Rgba8, w, h).with_stop(&stop).encode()` |
+| `Limits::default().with_max_pixels(...)` | `zenwebp::Limits::default().max_total_pixels(...)` |
+| `AnimationEncoder` / `AnimationDecoder` | `zenwebp::mux::AnimationEncoder` / `zenwebp::mux::AnimationDecoder` |
+| `embed_icc` / `get_icc_profile_with_limits` | `zenwebp::metadata::{embed_icc, icc_profile}` |
+
+`zenwebp` also adds native `wasm32-unknown-unknown` builds (no Emscripten/C toolchain), 16-row strip `push_decoder`, and pluggable perceptual targeting via `zenpsy-api`. For byte-for-byte libwebp parity when migrating lossy pipelines, pass `LossyConfig::new().with_cost_model(CostModel::StrictLibwebpParity)`.
+
+## Upgrading `webpx` 0.4.x → 0.5.0
+
+`webpx 0.5.0` aligns with `zencodec 0.2` and `zenpixels 0.6` (matching `zenwebp 0.5`). Native non-`zencodec` callers only need to note that `webpx::Orientation` is now `zenpixels 0.6`'s type and still decodes of animated files now return the first composited frame.
+
+For `zencodec` callers:
+- **Pixel types:** `PixelDescriptor` / `PixelSlice` / `PixelBuffer` → `PixelFormat` / `PixelView` / `PixelBuf`; `supported_descriptors()` → `supported_pixel_formats()`.
+- **Quality & lossless:** moved off `EncoderConfig` trait; use `WebpEncoderConfig::with_calibrated_quality` / `with_lossless_mode` or `EncoderConfig::with_fidelity`.
+- **Job builders:** `with_stop(StopToken)` → `with_pulse(SharedPulse)`; `with_metadata` → `with_unfiltered_metadata`.
+- **Errors:** trait impls now return `At<zencodec::CodecError>` (recover the inner error via `e.error().detail().and_then(|d| d.downcast_ref::<webpx::Error>())`).
+- **Default decode layout:** opaque stills decode to native `RGB8` (alpha stills to `RGBA8`) when no pixel format preference is given.
+- **Animations & row encoding:** `push_frame` takes `FrameDuration` and returns written duration; use `buffered_row_encoder` (libwebp encodes whole frames).
+
 ## Migration shims
 
 Drop-in compatibility modules ease porting from existing crates — change the import, keep your code:
@@ -354,8 +408,8 @@ Rust 1.89 or later.
 
 Licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/imazen/webpx/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](https://github.com/imazen/webpx/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option.
 

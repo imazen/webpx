@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "use-webpx")]
     let backend = "webpx (libwebp FFI)";
     #[cfg(feature = "use-zenwebp")]
-    let backend = "zenwebp (pure Rust)";
+    let backend = "zenwebp (pure safe-Rust)";
 
     println!("backend: {backend}");
     println!(

@@ -1,22 +1,22 @@
 //! # webpx
 //!
-//! For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp) — pure
-//! safe Rust (`#![forbid(unsafe_code)]`) that decodes and encodes faster than
-//! libwebp and produces smaller lossy files at higher perceptual quality, with
-//! the same `zencodec` API. `webpx` provides WebP encoding and decoding through
-//! libwebp (FFI), with ICC profiles, streaming, and animation support.
+//! For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp) — a pure
+//! safe-Rust WebP codec that decodes and encodes faster than libwebp and
+//! produces smaller lossy files at higher perceptual quality, with the same
+//! `zencodec` 0.2 / `zenpixels` 0.6 API. `webpx` provides WebP encoding and
+//! decoding through libwebp (FFI), with ICC profiles, streaming, and animation
+//! support.
 //!
 //! `webpx` provides ergonomic Rust bindings to Google's libwebp library
 //! (FFI to the upstream C codebase).
 //!
 //! **For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)
-//! instead.** `zenwebp` is a pure-Rust port of libwebp — equally or
-//! more capable than webpx on every axis (full feature parity: lossy /
-//! lossless, animation, alpha, ICC / EXIF / XMP, streaming, presets,
-//! limits), with native `wasm32-unknown-unknown` support that webpx
-//! cannot offer (libwebp requires emscripten), and
-//! `#![forbid(unsafe_code)]` so the whole class of FFI / memory-safety
-//! bug is structurally impossible.
+//! instead.** `zenwebp` is a pure safe-Rust reimplementation of libwebp —
+//! equally or more capable than `webpx` on every axis (full feature parity:
+//! lossy / lossless, animation, alpha, ICC / EXIF / XMP, streaming, presets,
+//! limits), with native `wasm32-unknown-unknown` support that `webpx` cannot
+//! offer (libwebp requires emscripten) and zero FFI / unsafe-code memory-safety
+//! exposure.
 //!
 //! In zenwebp's reproducible 75-image study against upstream CMake Release
 //! libwebp 1.6.0 (full SSE2/SSE4.1/AVX2 runtime dispatch, single-threaded),

@@ -12,19 +12,20 @@
 #   pub modules                                 1
 #   pub types (struct/enum/trait/alias)        26
 #   free functions                             12
-#   inherent methods                           64
-#   struct fields                              19
-#   enum variants                               5
-#   trait roster entries (type × trait)        30
+#   inherent methods                           70
+#   struct fields                              20
+#   enum variants                               7
+#   trait roster entries (type × trait)        70
 #   auto-trait-complete types                   7
 #   auto-trait exceptions                      13
 #
 # per-module pub lines:
-#   (root)                           73
+#   (root)                           78
 #   compat                           35
-#   zencodec                         19
+#   error                             1
+#   zencodec                         22
 
-## items (125 lines)
+## items (134 lines)
 
 pub enum compat::webp_animation::prelude::EncodingType
 pub compat::webp_animation::prelude::EncodingType::Lossless
@@ -59,6 +60,7 @@ pub fn compat::webp_animation::Encoder::add_frame(&mut self, &[u8], i32) -> core
 pub fn compat::webp_animation::Encoder::finalize(self, i32) -> core::result::Result<compat::webp_animation::WebPData, compat::webp_animation::Error>
 pub fn compat::webp_animation::Encoder::new((u32, u32)) -> core::result::Result<Self, compat::webp_animation::Error>
 pub fn compat::webp_animation::Encoder::new_with_options((u32, u32), compat::webp_animation::EncoderOptions) -> core::result::Result<Self, compat::webp_animation::Error>
+pub error::Error::Unsupported(zencodec::capabilities::UnsupportedOperation)
 pub mod zencodec
 pub struct zencodec::WebpAnimationFrameDecoder
 pub struct zencodec::WebpAnimationFrameEncoder
@@ -70,11 +72,14 @@ pub fn zencodec::WebpDecoderConfig::new() -> Self
 pub struct zencodec::WebpEncodeJob
 pub struct zencodec::WebpEncoder
 pub struct zencodec::WebpEncoderConfig
+pub fn zencodec::WebpEncoderConfig::calibrated_quality(&self) -> core::option::Option<f32>
 pub fn zencodec::WebpEncoderConfig::from_native(EncoderConfig) -> Self
 pub fn zencodec::WebpEncoderConfig::inner(&self) -> &EncoderConfig
 pub fn zencodec::WebpEncoderConfig::lossless() -> Self
 pub fn zencodec::WebpEncoderConfig::lossy() -> Self
 pub fn zencodec::WebpEncoderConfig::with_alpha_quality_value(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_calibrated_quality(self, f32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_lossless_mode(self, bool) -> Self
 pub fn zencodec::WebpEncoderConfig::with_method(self, u8) -> Self
 pub fn zencodec::WebpEncoderConfig::with_preset_value(self, Preset) -> Self
 pub fn zencodec::WebpEncoderConfig::with_quality(self, f32) -> Self
@@ -83,6 +88,7 @@ pub struct zencodec::WebpStreamingDecoder
 pub DecodeStatus::Complete
 pub DecodeStatus::NeedMoreData
 pub DecodeStatus::Partial(u32)
+pub Error::Unsupported(zencodec::capabilities::UnsupportedOperation)
 pub struct AnimationDecoder
 pub fn AnimationDecoder::decode_all(&mut self) -> error::Result<alloc::vec::Vec<Frame>>
 pub fn AnimationDecoder::get_limits(&self) -> &Limits
@@ -101,7 +107,10 @@ pub fn AnimationEncoder::add_frame_rgb(&mut self, &[u8], i32) -> error::Result<(
 pub fn AnimationEncoder::add_frame_rgba(&mut self, &[u8], i32) -> error::Result<()>
 pub fn AnimationEncoder::finish(self, i32) -> error::Result<alloc::vec::Vec<u8>>
 pub fn AnimationEncoder::new(u32, u32) -> error::Result<Self>
+pub fn AnimationEncoder::set_background_color(&mut self, u32) -> error::Result<()>
+pub fn AnimationEncoder::set_config(&mut self, EncoderConfig)
 pub fn AnimationEncoder::set_icc_profile(&mut self, alloc::vec::Vec<u8>)
+pub fn AnimationEncoder::set_keyframe_interval(&mut self, u32, u32) -> error::Result<()>
 pub fn AnimationEncoder::set_lossless(&mut self, bool)
 pub fn AnimationEncoder::set_preset(&mut self, Preset)
 pub fn AnimationEncoder::set_quality(&mut self, f32)
@@ -111,6 +120,7 @@ pub AnimationInfo::bgcolor: u32
 pub AnimationInfo::frame_count: u32
 pub AnimationInfo::height: u32
 pub AnimationInfo::loop_count: u32
+pub AnimationInfo::orientation: core::option::Option<zenpixels::orientation::Orientation>
 pub AnimationInfo::width: u32
 pub fn Encoder<'a>::icc_profile(self, &'a [u8]) -> Self
 pub fn EncoderConfig::exif(self, impl core::convert::Into<alloc::vec::Vec<u8>>) -> Self
@@ -152,26 +162,31 @@ pub fn remove_exif(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
 pub fn remove_icc(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
 pub fn remove_xmp(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
 
-## trait impls (19 types)
+## trait impls (24 types)
 
-AnimationDecoder: Drop
-AnimationEncoder: Drop
-AnimationInfo: Clone, Debug
-DecodeStatus: Clone, Copy, Debug, Eq, PartialEq
-Frame: Clone, Debug
+AnimationDecoder: Drop, Forget, Move
+AnimationEncoder: Drop, Forget, Move
+AnimationInfo: Clone, Debug, Forget, Move
+DecodeStatus: Clone, Copy, Debug, Eq, Forget, Move, PartialEq
+Frame: Clone, Debug, Forget, Move
 Limits: From<zencodec::limits::ResourceLimits>
 StreamingDecoder<'_>: Drop
-compat::webp_animation::Decoder<'a>: IntoIterator
-compat::webp_animation::DecoderIterator: Iterator
-zencodec::WebpAnimationFrameDecoder: zencodec::traits::decoder::AnimationFrameDecoder
-zencodec::WebpAnimationFrameEncoder: zencodec::traits::encoder::AnimationFrameEncoder
-zencodec::WebpDecodeJob: zencodec::traits::decoding::DecodeJob<'a>
+StreamingDecoder<'a>: Forget, Move
+StreamingEncoder: Forget, Move
+compat::webp_animation::Decoder<'a>: Forget, IntoIterator, Move
+compat::webp_animation::DecoderIterator: Forget, Iterator, Move
+compat::webp_animation::Encoder: Forget, Move
+error::Error: From<zencodec::capabilities::UnsupportedOperation>, zencodec::error::CategorizedError
+zencodec::WebpAnimationFrameDecoder: Forget, Move, zencodec::traits::decoder::AnimationFrameDecoder
+zencodec::WebpAnimationFrameEncoder: Forget, Move, zencodec::traits::encoder::AnimationFrameEncoder
+zencodec::WebpDecodeJob: Forget, Move, zencodec::traits::decoding::DecodeJob<'a>
 zencodec::WebpDecoder<'_>: zencodec::traits::decoder::Decode
-zencodec::WebpDecoderConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
-zencodec::WebpEncodeJob: zencodec::traits::encoding::EncodeJob
-zencodec::WebpEncoder: zencodec::traits::encoder::Encoder
-zencodec::WebpEncoderConfig: Clone, Debug, zencodec::traits::encoding::EncoderConfig
-zencodec::WebpStreamingDecoder: zencodec::traits::decoder::StreamingDecode
+zencodec::WebpDecoder<'a>: Forget, Move
+zencodec::WebpDecoderConfig: Clone, Debug, Default, Forget, Move, zencodec::traits::decoding::DecoderConfig
+zencodec::WebpEncodeJob: Forget, Move, zencodec::traits::encoding::EncodeJob
+zencodec::WebpEncoder: Forget, Move, zencodec::traits::encoder::Encoder
+zencodec::WebpEncoderConfig: Clone, Debug, Forget, Move, zencodec::traits::encoding::EncoderConfig
+zencodec::WebpStreamingDecoder: Forget, Move, zencodec::traits::decoder::StreamingDecode
 zencodec::limits::ResourceLimits: From<Limits>
 
 ## auto traits
