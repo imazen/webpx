@@ -6,30 +6,31 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: webpx.txt 488 lines (supported surface) | webpx.features.txt 158 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 42 lines (42 hidden + 0 excluded-feature)
+# files: webpx.txt 495 lines (supported surface) | webpx.features.txt 172 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 32 lines (32 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                 7
 #   pub types (struct/enum/trait/alias)        44
 #   free functions                             19
-#   inherent methods                          162
-#   struct fields                              93
+#   inherent methods                          163
+#   struct fields                              94
 #   enum variants                             130
-#   re-exports                                  8
-#   trait roster entries (type × trait)       140
+#   re-exports                                  9
+#   trait roster entries (type × trait)       214
 #   auto-trait-complete types                  37
 #
 # per-module pub lines:
-#   (root)                          320
+#   (root)                          323
 #   compat                           76
 #   error                            44
 #   heuristics                       23
 
-## items (453 lines)
+## items (456 lines)
 
 pub mod webpx
 pub use At
+pub use Orientation
 pub use ResultAtExt
 pub use Stop
 pub use StopReason
@@ -298,6 +299,7 @@ pub fn Decoder<'a>::new(&'a [u8]) -> error::Result<Self>
 pub fn Decoder<'a>::scale(self, u32, u32) -> Self
 #[non_exhaustive] pub struct DecoderConfig
 pub fn DecoderConfig::alpha_dithering(self, u8) -> Self
+pub fn DecoderConfig::apply_orientation(self, bool) -> Self
 pub fn DecoderConfig::bypass_filtering(self, bool) -> Self
 pub fn DecoderConfig::crop(self, u32, u32, u32, u32) -> Self
 pub fn DecoderConfig::flip(self, bool) -> Self
@@ -329,7 +331,7 @@ pub fn Encoder<'a>::config(self, EncoderConfig) -> Self
 pub fn Encoder<'a>::encode<S: enough::Stop>(self, S) -> error::Result<alloc::vec::Vec<u8>>
 pub fn Encoder<'a>::encode_into<S: enough::Stop>(self, S, &mut alloc::vec::Vec<u8>) -> error::Result<()>
 pub fn Encoder<'a>::encode_owned<S: enough::Stop>(self, S) -> error::Result<WebPData>
-pub fn Encoder<'a>::encode_to_writer<S: enough::Stop, W: std::io::Write>(self, S, W) -> error::Result<()>
+pub fn Encoder<'a>::encode_to_writer<S: enough::Stop, W: core::io::write::Write>(self, S, W) -> error::Result<()>
 pub fn Encoder<'a>::exact(self, bool) -> Self
 pub fn Encoder<'a>::from_img<P: EncodePixel>(imgref::ImgRef<'a, P>) -> Self
 pub fn Encoder<'a>::from_pixels<P: EncodePixel>(&'a [P], u32, u32) -> Self
@@ -405,6 +407,7 @@ pub ImageInfo::frame_count: u32
 pub ImageInfo::has_alpha: bool
 pub ImageInfo::has_animation: bool
 pub ImageInfo::height: u32
+pub ImageInfo::orientation: core::option::Option<zenpixels::orientation::Orientation>
 pub ImageInfo::width: u32
 pub fn ImageInfo::from_webp(&[u8]) -> error::Result<Self>
 #[non_exhaustive] pub struct Limits
@@ -482,42 +485,46 @@ pub fn decode_yuv(&[u8]) -> error::Result<YuvPlanes>
 pub fn version() -> (u32, u32, u32)
 pub type Result<T> = core::result::Result<T, whereat::at::At<error::Error>> [also: error]
 
-## trait impls (34 types)
+## trait impls (38 types)
 
-AlphaFilter: Clone, Copy, Debug, Default, Eq, PartialEq
-BitstreamFormat: Clone, Copy, Debug, Default, Eq, PartialEq
-ColorMode: Clone, Copy, Debug, Default, Eq, From<compat::webp_animation::ColorMode>, PartialEq
-DecoderConfig: Clone, Debug, Default
-EncodeStats: Clone, Debug, Default
-EncoderConfig: Clone, Debug, Default
-ImageHint: Clone, Copy, Debug, Default, Eq, PartialEq
-ImageInfo: Clone, Debug, Eq, PartialEq
-LimitExceeded: Clone, Debug, Display, Eq, Error, PartialEq
-Limits: Clone, Copy, Debug, Default, Eq, PartialEq
-Preset: Clone, Copy, Debug, Default, Eq, PartialEq
-WebPData: AsRef<[u8]>, Debug, Deref, Drop
-YuvPlanes: Clone, Debug
-YuvPlanesRef<'a>: Clone, Copy, Debug, From<&'a YuvPlanes>
+AlphaFilter: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+BitstreamFormat: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+ColorMode: Clone, Copy, Debug, Default, Eq, Forget, From<compat::webp_animation::ColorMode>, Move, PartialEq
+Decoder<'a>: Forget, Move
+DecoderConfig: Clone, Debug, Default, Forget, Move
+EncodeStats: Clone, Debug, Default, Forget, Move
+Encoder<'a>: Forget, Move
+EncoderConfig: Clone, Debug, Default, Forget, Move
+ImageHint: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+ImageInfo: Clone, Debug, Eq, Forget, Move, PartialEq
+LimitExceeded: Clone, Debug, Display, Eq, Error, Forget, Move, PartialEq
+Limits: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+Preset: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+WebPData: AsRef<[u8]>, Debug, Deref, Drop, Forget, Move
+YuvPlanes: Clone, Debug, Forget, Move
+YuvPlanesRef<'a>: Clone, Copy, Debug, Forget, From<&'a YuvPlanes>, Move
 alloc::vec::Vec<u8>: From<WebPData>
-compat::webp::BitstreamFeatures: Debug
-compat::webp::PixelLayout: Clone, Copy, Debug, Eq, PartialEq
-compat::webp::WebPImage: Debug
-compat::webp::WebPMemory: AsRef<[u8]>, Debug, Deref
-compat::webp_animation::ColorMode: Clone, Copy, Debug, Default, Eq, PartialEq
-compat::webp_animation::DecoderOptions: Clone, Debug, Default
-compat::webp_animation::EncoderOptions: Clone, Debug, Default
-compat::webp_animation::EncodingConfig: Clone, Debug, Default
-compat::webp_animation::EncodingType: Clone, Debug
-compat::webp_animation::Error: Debug, Display, PartialEq
-compat::webp_animation::Frame: Clone, Debug
-compat::webp_animation::LossyEncodingConfig: Clone, Debug, Default
-compat::webp_animation::WebPData: AsRef<[u8]>, Debug, Deref
-error::DecodingError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
-error::EncodingError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
-error::Error: Clone, Debug, Display, Eq, Error, From<LimitExceeded>, From<enough::reason::StopReason>, PartialEq
-error::MuxError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
-heuristics::DecodeEstimate: Clone, Copy, Debug
-heuristics::EncodeEstimate: Clone, Copy, Debug
+compat::webp::BitstreamFeatures: Debug, Forget, Move
+compat::webp::Decoder<'a>: Forget, Move
+compat::webp::Encoder<'a>: Forget, Move
+compat::webp::PixelLayout: Clone, Copy, Debug, Eq, Forget, Move, PartialEq
+compat::webp::WebPImage: Debug, Forget, Move
+compat::webp::WebPMemory: AsRef<[u8]>, Debug, Deref, Forget, Move
+compat::webp_animation::ColorMode: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
+compat::webp_animation::DecoderOptions: Clone, Debug, Default, Forget, Move
+compat::webp_animation::EncoderOptions: Clone, Debug, Default, Forget, Move
+compat::webp_animation::EncodingConfig: Clone, Debug, Default, Forget, Move
+compat::webp_animation::EncodingType: Clone, Debug, Forget, Move
+compat::webp_animation::Error: Debug, Display, Forget, Move, PartialEq
+compat::webp_animation::Frame: Clone, Debug, Forget, Move
+compat::webp_animation::LossyEncodingConfig: Clone, Debug, Default, Forget, Move
+compat::webp_animation::WebPData: AsRef<[u8]>, Debug, Deref, Forget, Move
+error::DecodingError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
+error::EncodingError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
+error::Error: Clone, Debug, Display, Eq, Error, Forget, From<LimitExceeded>, From<enough::reason::StopReason>, Move, PartialEq
+error::MuxError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
+heuristics::DecodeEstimate: Clone, Copy, Debug, Forget, Move
+heuristics::EncodeEstimate: Clone, Copy, Debug, Forget, Move
 
 ## auto traits
 

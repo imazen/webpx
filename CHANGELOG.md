@@ -4,6 +4,12 @@
 
 ### QUEUED BREAKING CHANGES
 
+<!-- Not yet landed. Batch into a future breaking release once approved. -->
+
+## [0.5.0] - 2026-12-20
+
+### Breaking Changes
+
 - Dependencies: `zencodec` 0.2 (was 0.1) and `zenpixels` 0.6 (was 0.2), the
   lines zenwebp 0.5 uses, so `webpx::zencodec` and `zenwebp::zencodec` stay
   swappable (`examples-crates/zencodec-swap-demo` builds against both).
