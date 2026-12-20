@@ -6,14 +6,14 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: webpx.txt 495 lines (supported surface) | webpx.features.txt 172 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 32 lines (32 hidden + 0 excluded-feature)
+# files: webpx.txt 496 lines (supported surface) | webpx.features.txt 192 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 32 lines (32 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                 7
 #   pub types (struct/enum/trait/alias)        44
 #   free functions                             19
-#   inherent methods                          163
+#   inherent methods                          164
 #   struct fields                              94
 #   enum variants                             130
 #   re-exports                                  9
@@ -21,12 +21,12 @@
 #   auto-trait-complete types                  37
 #
 # per-module pub lines:
-#   (root)                          323
+#   (root)                          324
 #   compat                           76
 #   error                            44
 #   heuristics                       23
 
-## items (456 lines)
+## items (457 lines)
 
 pub mod webpx
 pub use At
@@ -309,6 +309,7 @@ pub fn DecoderConfig::new() -> Self
 pub fn DecoderConfig::no_fancy_upsampling(self, bool) -> Self
 pub fn DecoderConfig::scale(self, u32, u32) -> Self
 pub fn DecoderConfig::use_threads(self, bool) -> Self
+pub fn DecoderConfig::with_dithering_strength(self, u8) -> Self
 #[non_exhaustive] pub struct EncodeStats
 pub EncodeStats::alpha_data_size: u32
 pub EncodeStats::block_count: [u32; 3]

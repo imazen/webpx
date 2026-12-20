@@ -6,6 +6,33 @@
 
 <!-- Not yet landed. Batch into a future breaking release once approved. -->
 
+## [0.5.1] - 2026-12-20
+
+### Added
+
+- **Aligned `webpx::zencodec` API with `zenwebp::zencodec`:**
+  - `WebpEncoderConfig`: added `with_preset`, `with_effort`, `with_effort_u32`,
+    `generic_effort`, `inner_mut`, `with_exact`, `with_near_lossless`,
+    `with_sns_strength`, `with_filter_strength`, `with_filter_sharpness`,
+    `with_segments`, `with_target_size`, and `with_target_psnr`.
+  - `WebpDecoderConfig`: added `inner`, `inner_mut`, `with_limits`,
+    `with_dithering_strength`, `probe_header`, and `decode`.
+  - `WebpDecodeJob`: added `with_preferred` (honored by `output_info`, `decoder`,
+    `push_decoder`, `streaming_decoder`, and `animation_frame_decoder`).
+  - `DecoderConfig`: added `with_dithering_strength(u8)` wiring libwebp's chroma
+    `dithering_strength` option (matching `zenwebp::DecodeConfig`).
+- **Streamlined README & migration guide:** Rewrote `README.md` (and generated
+  `README.crates.md`) for progressive disclosure with a front-loaded `webpx` →
+  `zenwebp` migration guide and `0.4 → 0.5` upgrade checklist; expanded
+  `examples-crates/zencodec-swap-demo` to verify the full aligned surface across
+  both crates.
+
+### Fixed
+
+- `WebpDecoderConfig::with_limits` (and `from_native(DecoderConfig::new().limits(...))`)
+  now preserves configured limits when `WebpDecodeJob::with_limits` is not called,
+  instead of resetting them to `ResourceLimits::none()`.
+
 ## [0.5.0] - 2026-12-20
 
 ### Breaking Changes

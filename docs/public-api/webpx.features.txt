@@ -12,7 +12,7 @@
 #   pub modules                                 1
 #   pub types (struct/enum/trait/alias)        26
 #   free functions                             12
-#   inherent methods                           70
+#   inherent methods                           90
 #   struct fields                              20
 #   enum variants                               7
 #   trait roster entries (type × trait)        70
@@ -23,9 +23,9 @@
 #   (root)                           78
 #   compat                           35
 #   error                             1
-#   zencodec                         22
+#   zencodec                         42
 
-## items (134 lines)
+## items (154 lines)
 
 pub enum compat::webp_animation::prelude::EncodingType
 pub compat::webp_animation::prelude::EncodingType::Lossless
@@ -65,24 +65,44 @@ pub mod zencodec
 pub struct zencodec::WebpAnimationFrameDecoder
 pub struct zencodec::WebpAnimationFrameEncoder
 pub struct zencodec::WebpDecodeJob
+pub fn zencodec::WebpDecodeJob::with_preferred(self, &[zenpixels::color::PixelFormat]) -> Self
 pub struct zencodec::WebpDecoder<'a>
 pub struct zencodec::WebpDecoderConfig
+pub fn zencodec::WebpDecoderConfig::decode(&self, &[u8]) -> core::result::Result<zencodec::output::DecodeOutput, whereat::at::At<zencodec::error::CodecError>>
 pub fn zencodec::WebpDecoderConfig::from_native(DecoderConfig) -> Self
+pub fn zencodec::WebpDecoderConfig::inner(&self) -> &DecoderConfig
+pub fn zencodec::WebpDecoderConfig::inner_mut(&mut self) -> &mut DecoderConfig
 pub fn zencodec::WebpDecoderConfig::new() -> Self
+pub fn zencodec::WebpDecoderConfig::probe_header(&self, &[u8]) -> core::result::Result<zencodec::info::ImageInfo, whereat::at::At<zencodec::error::CodecError>>
+pub fn zencodec::WebpDecoderConfig::with_dithering_strength(self, u8) -> Self
+pub fn zencodec::WebpDecoderConfig::with_limits(self, zencodec::limits::ResourceLimits) -> Self
 pub struct zencodec::WebpEncodeJob
 pub struct zencodec::WebpEncoder
 pub struct zencodec::WebpEncoderConfig
 pub fn zencodec::WebpEncoderConfig::calibrated_quality(&self) -> core::option::Option<f32>
 pub fn zencodec::WebpEncoderConfig::from_native(EncoderConfig) -> Self
+pub fn zencodec::WebpEncoderConfig::generic_effort(&self) -> core::option::Option<i32>
 pub fn zencodec::WebpEncoderConfig::inner(&self) -> &EncoderConfig
+pub fn zencodec::WebpEncoderConfig::inner_mut(&mut self) -> &mut EncoderConfig
 pub fn zencodec::WebpEncoderConfig::lossless() -> Self
 pub fn zencodec::WebpEncoderConfig::lossy() -> Self
 pub fn zencodec::WebpEncoderConfig::with_alpha_quality_value(self, u8) -> Self
 pub fn zencodec::WebpEncoderConfig::with_calibrated_quality(self, f32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_effort(self, i32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_effort_u32(self, u32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_exact(self, bool) -> Self
+pub fn zencodec::WebpEncoderConfig::with_filter_sharpness(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_filter_strength(self, u8) -> Self
 pub fn zencodec::WebpEncoderConfig::with_lossless_mode(self, bool) -> Self
 pub fn zencodec::WebpEncoderConfig::with_method(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_near_lossless(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_preset(Preset, f32) -> Self
 pub fn zencodec::WebpEncoderConfig::with_preset_value(self, Preset) -> Self
 pub fn zencodec::WebpEncoderConfig::with_quality(self, f32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_segments(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_sns_strength(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_target_psnr(self, f32) -> Self
+pub fn zencodec::WebpEncoderConfig::with_target_size(self, u32) -> Self
 pub struct zencodec::WebpStreamingDecoder
 #[non_exhaustive] pub enum DecodeStatus
 pub DecodeStatus::Complete
