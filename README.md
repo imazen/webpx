@@ -1,6 +1,6 @@
 # webpx ![CI](https://img.shields.io/github/actions/workflow/status/imazen/webpx/ci.yml?style=flat-square&label=CI) ![crates.io](https://img.shields.io/crates/v/webpx?style=flat-square) [![lib.rs](https://img.shields.io/crates/v/webpx?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/webpx) ![docs.rs](https://img.shields.io/docsrs/webpx?style=flat-square) ![license](https://img.shields.io/crates/l/webpx?style=flat-square)
 
-**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)**: 100% safe Rust, decodes bit-exact with libwebp and faster (6–35%), and makes lossy files 0.3–2.6% smaller at equal perceptual quality ([benchmarks](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-10.md)). It implements the same `zencodec` API as `webpx`. (zenwebp is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0.)
+**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)**: 100% safe Rust (`#![forbid(unsafe_code)]`), decodes and encodes faster than upstream libwebp (bit-exact decode), and produces smaller lossy files at higher perceptual quality (`-3.4%` to `-4.4%` mean BD-rate across 5 perceptual metrics; [reproducible 75-image study](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md)). It implements the same `zencodec` API as `webpx`. (`zenwebp` is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0.)
 
 `webpx` is Imazen support Tier 3 (best-effort), because zenwebp is the better alternative.
 
