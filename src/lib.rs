@@ -1,9 +1,10 @@
 //! # webpx
 //!
-//! For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp), the
-//! pure-Rust WebP codec with the same `zencodec` API. webpx is WebP encoding
-//! and decoding through libwebp, with ICC profiles, streaming, and animation
-//! support.
+//! For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp) — pure
+//! safe Rust (`#![forbid(unsafe_code)]`) that decodes and encodes faster than
+//! libwebp and produces smaller lossy files at higher perceptual quality, with
+//! the same `zencodec` API. `webpx` provides WebP encoding and decoding through
+//! libwebp (FFI), with ICC profiles, streaming, and animation support.
 //!
 //! `webpx` provides ergonomic Rust bindings to Google's libwebp library
 //! (FFI to the upstream C codebase).
@@ -17,12 +18,14 @@
 //! `#![forbid(unsafe_code)]` so the whole class of FFI / memory-safety
 //! bug is structurally impossible.
 //!
-//! In zenwebp's benchmarks against libwebp 1.6.0 (run through webpx), it
-//! decodes bit-exact and faster (6–15 % on lossy images, 4–35 % on
-//! lossless), and its lossy files are 0.3–2.6 % smaller at equal
-//! perceptual quality (BD-rate on three metrics, default method and up);
-//! its default lossy encode takes about 12–15 % longer. See
-//! [`vs_libwebp_2026-12-10.md`](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-10.md).
+//! In zenwebp's reproducible 75-image study against upstream CMake Release
+//! libwebp 1.6.0 (full SSE2/SSE4.1/AVX2 runtime dispatch, single-threaded),
+//! zenwebp decodes bit-exact and faster (`1.03–1.05×` lossy, `1.05–1.07×`
+//! lossless), encodes faster at default/high-quality lossy (`1.03–1.05×` at
+//! `m4`–`m6`) and lossless (`1.20–1.67×` at `m0`–`m6 q75`), and produces
+//! `3.4–4.4%` smaller lossy files at equal perceptual quality across five
+//! independent perceptual metrics (`m5` beats `libwebp m6` at `1.97×` speed).
+//! See [`vs_libwebp_2026-12-20.md`](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md).
 //!
 //! webpx is Imazen support Tier 3 (best-effort), because zenwebp is the
 //! better alternative.
