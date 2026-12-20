@@ -1136,6 +1136,7 @@ impl<'a> Decoder<'a> {
             || self.config.bypass_filtering
             || self.config.no_fancy_upsampling
             || self.config.alpha_dithering > 0
+            || self.config.dithering_strength > 0
         {
             return Err(at!(Error::InvalidConfig(alloc::format!(
                 "flip/bypass_filtering/no_fancy_upsampling/alpha_dithering not supported with {method}; use {alternative} instead"
@@ -1351,6 +1352,7 @@ impl<'a> Decoder<'a> {
                 || c.bypass_filtering
                 || c.no_fancy_upsampling
                 || c.alpha_dithering > 0
+                || c.dithering_strength > 0
             {
                 return Err(at!(Error::InvalidConfig(
                     "crop, scale, flip, bypass_filtering, no_fancy_upsampling and alpha_dithering \
@@ -1442,6 +1444,7 @@ impl<'a> Decoder<'a> {
         dec_config.options.use_threads = self.config.use_threads as i32;
         dec_config.options.flip = self.config.flip as i32;
         dec_config.options.alpha_dithering_strength = self.config.alpha_dithering as i32;
+        dec_config.options.dithering_strength = self.config.dithering_strength as i32;
 
         // Decode
         let status = unsafe {

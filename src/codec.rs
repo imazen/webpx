@@ -75,6 +75,19 @@ impl WebpEncoderConfig {
         }
     }
 
+    /// Construct from a content-aware preset and quality (0.0–100.0).
+    /// Matches `zenwebp::zencodec::WebpEncoderConfig::with_preset`.
+    #[must_use]
+    pub fn with_preset(preset: crate::Preset, quality: f32) -> Self {
+        Self {
+            inner: EncoderConfig::with_preset(preset, quality),
+            lossless_flag: false,
+            trait_quality: None,
+            trait_effort: None,
+            alpha_quality_override: None,
+        }
+    }
+
     /// Construct from a webpx [`crate::EncoderConfig`] directly.
     #[must_use]
     pub fn from_native(inner: EncoderConfig) -> Self {
@@ -94,6 +107,12 @@ impl WebpEncoderConfig {
         &self.inner
     }
 
+    /// Mutably borrow the underlying webpx [`crate::EncoderConfig`].
+    #[must_use]
+    pub fn inner_mut(&mut self) -> &mut EncoderConfig {
+        &mut self.inner
+    }
+
     /// Native webpx quality (0.0–100.0).
     #[must_use]
     pub fn with_quality(mut self, quality: f32) -> Self {
@@ -108,6 +127,30 @@ impl WebpEncoderConfig {
         self
     }
 
+    /// Generic effort on the shared 0–10 scale (mapped to WebP method 0–6).
+    /// Matches `zenwebp::zencodec::WebpEncoderConfig::with_effort`.
+    #[must_use]
+    pub fn with_effort(mut self, effort: i32) -> Self {
+        let clamped = effort.clamp(0, 10);
+        self.trait_effort = Some(clamped);
+        self.inner = self.inner.clone().method(effort_to_method(clamped));
+        self
+    }
+
+    /// Generic effort on the 0–10 unsigned scale (mapped to WebP method 0–6).
+    /// Matches `zenwebp::zencodec::WebpEncoderConfig::with_effort_u32`.
+    #[must_use]
+    pub fn with_effort_u32(self, effort: u32) -> Self {
+        let method = ((u64::from(effort) * 6) / 10).min(6) as u8;
+        self.with_method(method)
+    }
+
+    /// The generic effort set via [`with_effort`](Self::with_effort) or the trait method.
+    #[must_use]
+    pub fn generic_effort(&self) -> Option<i32> {
+        self.trait_effort
+    }
+
     /// Content-aware preset (lossy only).
     #[must_use]
     pub fn with_preset_value(mut self, preset: crate::Preset) -> Self {
@@ -119,6 +162,62 @@ impl WebpEncoderConfig {
     #[must_use]
     pub fn with_alpha_quality_value(mut self, quality: u8) -> Self {
         self.inner = self.inner.clone().alpha_quality(quality);
+        self
+    }
+
+    /// Preserve exact RGB values under fully transparent pixels (lossless only).
+    #[must_use]
+    pub fn with_exact(mut self, exact: bool) -> Self {
+        self.inner = self.inner.clone().exact(exact);
+        self
+    }
+
+    /// Set near-lossless preprocessing (lossless only, 0–100, 100 = off).
+    #[must_use]
+    pub fn with_near_lossless(mut self, value: u8) -> Self {
+        self.inner = self.inner.clone().near_lossless(value);
+        self
+    }
+
+    /// Set spatial noise shaping (SNS) strength (lossy only, 0–100).
+    #[must_use]
+    pub fn with_sns_strength(mut self, strength: u8) -> Self {
+        self.inner = self.inner.clone().sns_strength(strength);
+        self
+    }
+
+    /// Set deblocking filter strength (lossy only, 0–100).
+    #[must_use]
+    pub fn with_filter_strength(mut self, strength: u8) -> Self {
+        self.inner = self.inner.clone().filter_strength(strength);
+        self
+    }
+
+    /// Set deblocking filter sharpness (lossy only, 0–7).
+    #[must_use]
+    pub fn with_filter_sharpness(mut self, sharpness: u8) -> Self {
+        self.inner = self.inner.clone().filter_sharpness(sharpness);
+        self
+    }
+
+    /// Set number of spatial segments (lossy only, 1–4).
+    #[must_use]
+    pub fn with_segments(mut self, segments: u8) -> Self {
+        self.inner = self.inner.clone().segments(segments);
+        self
+    }
+
+    /// Set target file size in bytes (lossy only, 0 = disabled).
+    #[must_use]
+    pub fn with_target_size(mut self, bytes: u32) -> Self {
+        self.inner = self.inner.clone().target_size(bytes);
+        self
+    }
+
+    /// Set target PSNR in dB (lossy only, 0.0 = disabled).
+    #[must_use]
+    pub fn with_target_psnr(mut self, psnr: f32) -> Self {
+        self.inner = self.inner.clone().target_psnr(psnr);
         self
     }
 
@@ -880,6 +979,51 @@ impl WebpDecoderConfig {
     pub fn from_native(inner: DecoderConfig) -> Self {
         Self { inner }
     }
+
+    /// Access the underlying [`crate::DecoderConfig`].
+    #[must_use]
+    pub fn inner(&self) -> &DecoderConfig {
+        &self.inner
+    }
+
+    /// Mutably access the underlying [`crate::DecoderConfig`].
+    #[must_use]
+    pub fn inner_mut(&mut self) -> &mut DecoderConfig {
+        &mut self.inner
+    }
+
+    /// Set chroma dithering strength (0–100; 0 = off).
+    /// Matches `zenwebp::zencodec::WebpDecoderConfig::with_dithering_strength`.
+    #[must_use]
+    pub fn with_dithering_strength(mut self, strength: u8) -> Self {
+        self.inner = self.inner.with_dithering_strength(strength);
+        self
+    }
+
+    /// Set resource limits on the inner decode config.
+    /// Matches `zenwebp::zencodec::WebpDecoderConfig::with_limits`.
+    #[must_use]
+    pub fn with_limits(mut self, limits: ResourceLimits) -> Self {
+        self.inner = self.inner.limits(Limits::from(limits));
+        self
+    }
+
+    /// Convenience: probe image header without decoding pixels.
+    /// Matches `zenwebp::zencodec::WebpDecoderConfig::probe_header`.
+    pub fn probe_header(&self, data: &[u8]) -> Result<ImageInfo, At<CodecError>> {
+        use zencodec::decode::DecodeJob;
+        <Self as zencodec::decode::DecoderConfig>::job(self.clone()).probe(data)
+    }
+
+    /// Convenience: decode image with this config.
+    /// Matches `zenwebp::zencodec::WebpDecoderConfig::decode`.
+    pub fn decode(&self, data: &[u8]) -> Result<DecodeOutput, At<CodecError>> {
+        use zencodec::decode::{Decode, DecodeJob};
+        <Self as zencodec::decode::DecoderConfig>::job(self.clone())
+            .decoder(Cow::Borrowed(data), &[])
+            .at()?
+            .decode()
+    }
 }
 
 static DECODE_FORMATS: &[ImageFormat] = &[ImageFormat::WebP];
@@ -928,9 +1072,10 @@ impl zencodec::decode::DecoderConfig for WebpDecoderConfig {
         WebpDecodeJob {
             config: self,
             stop: None,
-            limits: ResourceLimits::none(),
+            limits: None,
             orientation,
             start_frame_index: 0,
+            preferred: Vec::new(),
         }
     }
 }
@@ -939,7 +1084,7 @@ impl zencodec::decode::DecoderConfig for WebpDecoderConfig {
 pub struct WebpDecodeJob {
     config: WebpDecoderConfig,
     stop: Option<zencodec::SharedPulse>,
-    limits: ResourceLimits,
+    limits: Option<ResourceLimits>,
     /// How to handle the file's EXIF orientation. Under the default
     /// `Preserve`, pixels stay in stored order and `ImageInfo` reports the
     /// stored dimensions plus the EXIF orientation. Every other hint bakes
@@ -948,6 +1093,9 @@ pub struct WebpDecodeJob {
     orientation: OrientationHint,
     /// First animation frame `animation_frame_decoder` yields.
     start_frame_index: u32,
+    /// Preferred output pixel formats for `output_info()` / fallback when
+    /// `decoder()` receives an empty preference slice.
+    preferred: Vec<PixelFormat>,
 }
 
 fn build_zencodec_image_info(info: crate::ImageInfo) -> ImageInfo {
@@ -1068,6 +1216,7 @@ fn first_frame(
         || cfg.bypass_filtering
         || cfg.no_fancy_upsampling
         || cfg.alpha_dithering > 0
+        || cfg.dithering_strength > 0
     {
         return Err(at!(Error::InvalidConfig(
             "crop, scale, flip, bypass_filtering, no_fancy_upsampling and alpha_dithering \
@@ -1176,6 +1325,29 @@ fn orient_decoded(
 }
 
 impl WebpDecodeJob {
+    /// Set preferred output pixel formats before calling `output_info()` or
+    /// decoding. Matches `zenwebp::zencodec::WebpDecodeJob::with_preferred`.
+    #[must_use]
+    pub fn with_preferred(mut self, preferred: &[PixelFormat]) -> Self {
+        self.preferred = preferred.to_vec();
+        self
+    }
+
+    fn effective_preferred<'p>(&'p self, preferred: &'p [PixelFormat]) -> &'p [PixelFormat] {
+        if preferred.is_empty() {
+            &self.preferred
+        } else {
+            preferred
+        }
+    }
+
+    fn effective_limits(&self) -> Limits {
+        match self.limits {
+            Some(ref l) => Limits::from(*l),
+            None => self.config.inner.limits,
+        }
+    }
+
     fn native_animation_frame_decoder(
         self,
         _data: Cow<'_, [u8]>,
@@ -1191,7 +1363,7 @@ impl WebpDecodeJob {
         {
             // libwebp's animation decoder only produces RGBA / BGRA;
             // map preferred descriptor to one of those.
-            let mode = if pick_decode_descriptor(_preferred)
+            let mode = if pick_decode_descriptor(self.effective_preferred(_preferred))
                 .is_some_and(|p| p == PixelFormat::BGRA8_SRGB)
             {
                 ColorMode::Bgra
@@ -1203,7 +1375,7 @@ impl WebpDecodeJob {
                 _ => PixelFormat::RGBA8_SRGB,
             };
             let owned = _data.into_owned();
-            let limits = Limits::from(self.limits);
+            let limits = self.effective_limits();
             let inner = crate::AnimationDecoder::with_options_limits(&owned, mode, true, &limits)?;
             // The output canvas is always RGBA/BGRA, but `has_alpha`
             // describes the image: report the VP8X alpha flag, as `probe`
@@ -1252,13 +1424,13 @@ impl WebpDecodeJob {
             // to expose via the trait, plus to surface limit
             // violations before any allocation.
             let probe = crate::ImageInfo::from_webp(&_data)?;
-            let limits = Limits::from(self.limits);
+            let limits = self.effective_limits();
             limits
                 .check_dimensions(probe.width, probe.height)
                 .map_err(|e| at!(Error::LimitExceeded(e)))?;
 
-            let descriptor =
-                pick_decode_descriptor(_preferred).unwrap_or(native_descriptor(probe.has_alpha));
+            let descriptor = pick_decode_descriptor(self.effective_preferred(_preferred))
+                .unwrap_or(native_descriptor(probe.has_alpha));
             let config = self.config.inner;
             let (w, h) = native_output_dims(&config, probe.width, probe.height);
             let intrinsic = buffer_orientation(&config, probe.orientation.unwrap_or_default());
@@ -1292,9 +1464,9 @@ impl WebpDecodeJob {
         let shown = buffer_orientation(config, info.orientation.unwrap_or_default());
         let resolved = resolve_orientation(self.orientation, shown);
         let (w, h) = resolved.output_dimensions(w, h);
-        // What `decoder(data, &[])` produces.
-        let mut out = OutputInfo::full_decode(w, h, native_descriptor(info.has_alpha))
-            .with_orientation_applied(resolved);
+        let format = pick_decode_descriptor(&self.preferred)
+            .unwrap_or_else(|| native_descriptor(info.has_alpha));
+        let mut out = OutputInfo::full_decode(w, h, format).with_orientation_applied(resolved);
         if config.use_cropping {
             out.crop_applied = Some([
                 config.crop_left,
@@ -1319,7 +1491,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
     }
 
     fn with_limits(mut self, limits: ResourceLimits) -> Self {
-        self.limits = limits;
+        self.limits = Some(limits);
         self
     }
 
@@ -1339,7 +1511,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
             let info = attach_metadata(
                 build_zencodec_image_info(info),
                 data,
-                &Limits::from(self.limits),
+                &self.effective_limits(),
             )?;
             Ok(orient_info(info, self.orientation))
         })()
@@ -1359,13 +1531,14 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
         data: Cow<'a, [u8]>,
         preferred: &[PixelFormat],
     ) -> Result<WebpDecoder<'a>, At<CodecError>> {
-        let chosen = pick_decode_descriptor(preferred);
+        let limits = self.effective_limits();
+        let chosen = pick_decode_descriptor(self.effective_preferred(preferred));
         Ok(WebpDecoder {
             data,
             config: self.config.inner,
             stop: self.stop,
             chosen,
-            limits: Limits::from(self.limits),
+            limits,
             orientation: self.orientation,
         })
     }
@@ -1382,8 +1555,9 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
             // incremental API plus more bookkeeping than we want here.
             let dec_job = self;
             let mut info_z = dec_job.native_output_info(&data)?;
-            let chosen =
-                pick_decode_descriptor(preferred).unwrap_or_else(|| info_z.native_format.clone());
+            let limits = dec_job.effective_limits();
+            let chosen = pick_decode_descriptor(dec_job.effective_preferred(preferred))
+                .unwrap_or_else(|| info_z.native_format.clone());
             info_z.native_format = chosen.clone();
             info_z.has_alpha = chosen.has_alpha();
             let dec = WebpDecoder {
@@ -1391,7 +1565,7 @@ impl<'a> zencodec::decode::DecodeJob<'a> for WebpDecodeJob {
                 config: dec_job.config.inner,
                 stop: dec_job.stop,
                 chosen: Some(chosen.clone()),
-                limits: Limits::from(dec_job.limits),
+                limits,
                 orientation: dec_job.orientation,
             };
             let out = dec.native_decode()?;

@@ -788,3 +788,71 @@ fn still_decode_of_an_animation_is_its_first_frame() {
     assert_eq!(webpx::decode_rgba(&anim).unwrap().0, first);
     assert!(webpx::decode_yuv(&anim).is_err());
 }
+
+#[test]
+fn aligned_zenwebp_config_and_decode_helpers() {
+    use zencodec::ResourceLimits;
+    use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
+    use zencodec::encode::{EncodeJob as _, Encoder as _, EncoderConfig as _};
+
+    let (w, h) = (16u32, 16u32);
+    let rgb = vec![120u8; (w * h * 3) as usize];
+    let pixels = PixelView::new(&rgb, w, h, (w * 3) as usize, PixelFormat::RGB8_SRGB).unwrap();
+
+    let mut enc_cfg = WebpEncoderConfig::with_preset(webpx::Preset::Photo, 80.0)
+        .with_effort(7)
+        .with_effort_u32(7)
+        .with_sns_strength(50)
+        .with_filter_strength(40)
+        .with_filter_sharpness(2)
+        .with_segments(4)
+        .with_target_size(0)
+        .with_target_psnr(0.0);
+    assert_eq!(enc_cfg.generic_effort(), Some(7));
+    let _ = enc_cfg.inner_mut();
+
+    let webp = enc_cfg
+        .job()
+        .encoder()
+        .unwrap()
+        .encode(pixels)
+        .unwrap()
+        .into_vec();
+
+    // Lossless inherent helpers
+    let ll = WebpEncoderConfig::lossless()
+        .with_exact(true)
+        .with_near_lossless(80);
+    assert!(ll.inner().is_lossless());
+
+    // Decoder convenience + limit enforcement
+    let mut dec_cfg = WebpDecoderConfig::new()
+        .with_dithering_strength(0)
+        .with_limits(ResourceLimits::none().with_max_pixels(1024));
+    let _ = dec_cfg.inner();
+    let _ = dec_cfg.inner_mut();
+
+    let info = dec_cfg.probe_header(&webp).unwrap();
+    assert_eq!((info.width, info.height), (w, h));
+
+    let out = dec_cfg.clone().decode(&webp).unwrap();
+    assert_eq!((out.width(), out.height()), (w, h));
+
+    // Config-level limits are honored by `decode()` without needing `job.with_limits()`.
+    let tight = WebpDecoderConfig::new().with_limits(ResourceLimits::none().with_max_pixels(16));
+    assert!(tight.decode(&webp).is_err());
+
+    // `WebpDecodeJob::with_preferred` sets format for both `output_info()` and `decoder(_, &[])`.
+    let job = dec_cfg.job().with_preferred(&[PixelFormat::BGRA8_SRGB]);
+    let oi = job.output_info(&webp).unwrap();
+    assert_eq!(oi.native_format, PixelFormat::BGRA8_SRGB);
+    let bgra = job
+        .decoder(std::borrow::Cow::Borrowed(&webp), &[])
+        .unwrap()
+        .decode()
+        .unwrap();
+    assert_eq!(
+        bgra.into_buffer().as_view().format(),
+        &PixelFormat::BGRA8_SRGB
+    );
+}

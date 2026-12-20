@@ -1054,6 +1054,7 @@ pub struct DecoderConfig {
     pub(crate) use_threads: bool,
     pub(crate) flip: bool,
     pub(crate) alpha_dithering: u8,
+    pub(crate) dithering_strength: u8,
     pub(crate) apply_orientation: bool,
     /// Resource limits applied at parse time. See [`crate::Limits`].
     pub(crate) limits: crate::Limits,
@@ -1138,6 +1139,13 @@ impl DecoderConfig {
         self
     }
 
+    /// Set chroma dithering strength (0-100; 0 = off). Matches `zenwebp::DecodeConfig`.
+    #[must_use]
+    pub fn with_dithering_strength(mut self, strength: u8) -> Self {
+        self.dithering_strength = strength.min(100);
+        self
+    }
+
     /// Apply a [`Limits`](crate::Limits) policy to the decoder.
     ///
     /// Limits are checked via `WebPGetFeatures` (or the equivalent demuxer
@@ -1193,6 +1201,7 @@ impl DecoderConfig {
             || self.no_fancy_upsampling
             || self.flip
             || self.alpha_dithering > 0
+            || self.dithering_strength > 0
             || self.limits.has_any()
     }
 }

@@ -13,10 +13,16 @@
 //! `zencodec` trait surface.
 
 #[cfg(feature = "use-webpx")]
-use webpx::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
+use webpx::{
+    Preset,
+    zencodec::{WebpDecoderConfig, WebpEncoderConfig},
+};
 
 #[cfg(feature = "use-zenwebp")]
-use zenwebp::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
+use zenwebp::{
+    Preset,
+    zencodec::{WebpDecoderConfig, WebpEncoderConfig},
+};
 
 #[cfg(not(any(feature = "use-webpx", feature = "use-zenwebp")))]
 compile_error!(
@@ -58,9 +64,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // ── Encode ───────────────────────────────────────────────────────
-    let cfg = WebpEncoderConfig::lossy().with_calibrated_quality(85.0);
+    // ── Encode (aligned inherent + trait surface) ────────────────────
+    let cfg = WebpEncoderConfig::with_preset(Preset::Photo, 85.0)
+        .with_calibrated_quality(85.0)
+        .with_effort(6)
+        .with_sns_strength(50)
+        .with_filter_strength(40)
+        .with_segments(4);
     assert_eq!(cfg.calibrated_quality(), Some(85.0));
+    assert_eq!(cfg.generic_effort(), Some(6));
     let encoder = cfg.job().encoder()?;
     let pixels = PixelView::new(
         &rgba,
@@ -72,10 +84,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let webp = encoder.encode(pixels)?.into_vec();
     println!("encoded {} bytes of WebP", webp.len());
 
-    // ── Probe ────────────────────────────────────────────────────────
-    let dcfg = WebpDecoderConfig::new();
-    let djob = dcfg.job();
-    let info = djob.probe(&webp)?;
+    // ── Probe & Decode (convenience + job helpers) ───────────────────
+    let dcfg = WebpDecoderConfig::new()
+        .with_dithering_strength(0)
+        .with_limits(zencodec::ResourceLimits::none().with_max_pixels(1024 * 1024));
+    let info = dcfg.probe_header(&webp)?;
     assert_eq!(info.width, width);
     assert_eq!(info.height, height);
     assert_eq!(info.format, ImageFormat::WebP);
@@ -84,11 +97,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         info.width, info.height, info.format
     );
 
-    // ── Decode ───────────────────────────────────────────────────────
-    let decoder = djob.decoder(
-        std::borrow::Cow::Borrowed(&webp),
-        &[PixelFormat::RGBA8_SRGB],
-    )?;
+    let direct = dcfg.clone().decode(&webp)?;
+    assert_eq!((direct.width(), direct.height()), (width, height));
+
+    let djob = dcfg.job().with_preferred(&[PixelFormat::RGBA8_SRGB]);
+    let decoder = djob.decoder(std::borrow::Cow::Borrowed(&webp), &[])?;
     let result = decoder.decode()?;
     println!(
         "decoded: {}×{}, has_alpha={}",

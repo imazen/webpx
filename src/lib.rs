@@ -18,7 +18,7 @@
 //! offer (libwebp requires emscripten) and zero FFI / unsafe-code memory-safety
 //! exposure.
 //!
-//! In zenwebp's reproducible 75-image study against upstream CMake Release
+//! In zenwebp's reproducible 75-image study against CMake Release
 //! libwebp 1.6.0 (full SSE2/SSE4.1/AVX2 runtime dispatch, single-threaded),
 //! zenwebp decodes bit-exact and faster (`1.03–1.05×` lossy, `1.05–1.07×`
 //! lossless), encodes faster at default/high-quality lossy (`1.03–1.05×` at
