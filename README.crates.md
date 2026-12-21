@@ -3,7 +3,7 @@
 # webpx
 
 
-**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)** — a pure safe-Rust WebP codec that decodes and encodes faster than libwebp and produces smaller lossy files at higher perceptual quality ([75-image study](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md)), with the same `zencodec 0.2` / `zenpixels 0.6` API (`zenwebp` is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0).
+**For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp)** — a pure safe-Rust WebP codec that decodes and encodes faster than libwebp, with smaller higher-quality lossy files and matching-to-smaller lossless files ([75-image study](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md)), with the same `zencodec 0.2` / `zenpixels 0.6` API (`zenwebp` is AGPL-3.0 or commercial; `webpx` is MIT / Apache-2.0).
 
 `webpx` wraps Google's [libwebp](https://chromium.googlesource.com/webm/libwebp) C library (FFI) with resource limits, cooperative cancellation, animation, metadata, and streaming for projects that specifically need libwebp (Imazen support Tier 3 — best-effort).
 

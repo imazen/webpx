@@ -1,11 +1,11 @@
 //! # webpx
 //!
 //! For new projects, use [`zenwebp`](https://github.com/imazen/zenwebp) — a pure
-//! safe-Rust WebP codec that decodes and encodes faster than libwebp and
-//! produces smaller lossy files at higher perceptual quality, with the same
-//! `zencodec` 0.2 / `zenpixels` 0.6 API. `webpx` provides WebP encoding and
-//! decoding through libwebp (FFI), with ICC profiles, streaming, and animation
-//! support.
+//! safe-Rust WebP codec that decodes and encodes faster than libwebp, with
+//! smaller higher-quality lossy files and matching-to-smaller lossless files,
+//! and the same `zencodec` 0.2 / `zenpixels` 0.6 API. `webpx` provides WebP
+//! encoding and decoding through libwebp (FFI), with ICC profiles, streaming,
+//! and animation support.
 //!
 //! `webpx` provides ergonomic Rust bindings to Google's libwebp library
 //! (FFI to the upstream C codebase).
@@ -20,11 +20,13 @@
 //!
 //! In zenwebp's reproducible 75-image study against CMake Release
 //! libwebp 1.6.0 (full SSE2/SSE4.1/AVX2 runtime dispatch, single-threaded),
-//! zenwebp decodes bit-exact and faster (`1.03–1.05×` lossy, `1.05–1.07×`
+//! zenwebp decodes bit-exact and faster (`1.03–1.05×` lossy, `1.04–1.05×`
 //! lossless), encodes faster at default/high-quality lossy (`1.03–1.05×` at
-//! `m4`–`m6`) and lossless (`1.20–1.67×` at `m0`–`m6 q75`), and produces
+//! `m4`–`m6`) and lossless (`1.17–1.68×` at `m0`–`m6 q75`), produces
 //! `3.4–4.4%` smaller lossy files at equal perceptual quality across five
-//! independent perceptual metrics (`m5` beats `libwebp m6` at `1.97×` speed).
+//! independent perceptual metrics (`m5` beats `libwebp m6` at `1.97×` speed),
+//! and matches or beats libwebp on lossless file size (`-4.86%` at `m0`,
+//! `+0.00%` at `m4`, `-0.16%` at `m6`).
 //! See [`vs_libwebp_2026-12-20.md`](https://github.com/imazen/zenwebp/blob/main/benchmarks/vs_libwebp_2026-12-20.md).
 //!
 //! webpx is Imazen support Tier 3 (best-effort), because zenwebp is the
