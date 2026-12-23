@@ -9,23 +9,24 @@
 
 ## summary
 #
-#   pub modules                                 1
+#   pub modules                                 2
 #   pub types (struct/enum/trait/alias)        26
-#   free functions                             12
-#   inherent methods                           90
+#   free functions                             22
+#   inherent methods                           93
 #   struct fields                              20
 #   enum variants                               7
-#   trait roster entries (type × trait)        70
+#   trait roster entries (type × trait)        32
 #   auto-trait-complete types                   7
 #   auto-trait exceptions                      13
 #
 # per-module pub lines:
-#   (root)                           78
+#   (root)                           80
 #   compat                           35
 #   error                             1
-#   zencodec                         42
+#   metadata                         10
+#   zencodec                         44
 
-## items (154 lines)
+## items (162 lines)
 
 pub enum compat::webp_animation::prelude::EncodingType
 pub compat::webp_animation::prelude::EncodingType::Lossless
@@ -61,6 +62,11 @@ pub fn compat::webp_animation::Encoder::finalize(self, i32) -> core::result::Res
 pub fn compat::webp_animation::Encoder::new((u32, u32)) -> core::result::Result<Self, compat::webp_animation::Error>
 pub fn compat::webp_animation::Encoder::new_with_options((u32, u32), compat::webp_animation::EncoderOptions) -> core::result::Result<Self, compat::webp_animation::Error>
 pub error::Error::Unsupported(zencodec::capabilities::UnsupportedOperation)
+pub mod metadata
+pub fn metadata::embed(&[u8], &ImageMetadata<'_>) -> error::Result<alloc::vec::Vec<u8>>
+pub fn metadata::exif(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
+pub fn metadata::icc_profile(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
+pub fn metadata::xmp(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub mod zencodec
 pub struct zencodec::WebpAnimationFrameDecoder
 pub struct zencodec::WebpAnimationFrameEncoder
@@ -76,6 +82,7 @@ pub fn zencodec::WebpDecoderConfig::new() -> Self
 pub fn zencodec::WebpDecoderConfig::probe_header(&self, &[u8]) -> core::result::Result<zencodec::info::ImageInfo, whereat::at::At<zencodec::error::CodecError>>
 pub fn zencodec::WebpDecoderConfig::with_dithering_strength(self, u8) -> Self
 pub fn zencodec::WebpDecoderConfig::with_limits(self, zencodec::limits::ResourceLimits) -> Self
+pub fn zencodec::WebpDecoderConfig::with_upsampling(self, UpsamplingMethod) -> Self
 pub struct zencodec::WebpEncodeJob
 pub struct zencodec::WebpEncoder
 pub struct zencodec::WebpEncoderConfig
@@ -100,6 +107,7 @@ pub fn zencodec::WebpEncoderConfig::with_preset(Preset, f32) -> Self
 pub fn zencodec::WebpEncoderConfig::with_preset_value(self, Preset) -> Self
 pub fn zencodec::WebpEncoderConfig::with_quality(self, f32) -> Self
 pub fn zencodec::WebpEncoderConfig::with_segments(self, u8) -> Self
+pub fn zencodec::WebpEncoderConfig::with_sharp_yuv(self, bool) -> Self
 pub fn zencodec::WebpEncoderConfig::with_sns_strength(self, u8) -> Self
 pub fn zencodec::WebpEncoderConfig::with_target_psnr(self, f32) -> Self
 pub fn zencodec::WebpEncoderConfig::with_target_size(self, u32) -> Self
@@ -123,6 +131,7 @@ pub struct AnimationEncoder
 pub fn AnimationEncoder::add_frame<P: EncodePixel>(&mut self, &[P], i32) -> error::Result<()>
 pub fn AnimationEncoder::add_frame_bgr(&mut self, &[u8], i32) -> error::Result<()>
 pub fn AnimationEncoder::add_frame_bgra(&mut self, &[u8], i32) -> error::Result<()>
+pub fn AnimationEncoder::add_frame_pixels(&mut self, zenpixels::pixel::view::PixelView<'_>, i32) -> error::Result<()>
 pub fn AnimationEncoder::add_frame_rgb(&mut self, &[u8], i32) -> error::Result<()>
 pub fn AnimationEncoder::add_frame_rgba(&mut self, &[u8], i32) -> error::Result<()>
 pub fn AnimationEncoder::finish(self, i32) -> error::Result<alloc::vec::Vec<u8>>
@@ -169,44 +178,40 @@ pub fn StreamingEncoder::new(u32, u32) -> error::Result<Self>
 pub fn StreamingEncoder::set_lossless(&mut self, bool)
 pub fn StreamingEncoder::set_preset(&mut self, Preset)
 pub fn StreamingEncoder::set_quality(&mut self, f32)
-pub fn embed_exif(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>>
-pub fn embed_icc(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>>
-pub fn embed_xmp(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>>
+pub fn embed_exif(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
+pub fn embed_icc(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
+pub fn embed_xmp(&[u8], &[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
 pub fn get_exif(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn get_exif_with_limits(&[u8], &Limits) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn get_icc_profile(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn get_icc_profile_with_limits(&[u8], &Limits) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn get_xmp(&[u8]) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub fn get_xmp_with_limits(&[u8], &Limits) -> error::Result<core::option::Option<alloc::vec::Vec<u8>>>
-pub fn remove_exif(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
-pub fn remove_icc(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
-pub fn remove_xmp(&[u8]) -> error::Result<alloc::vec::Vec<u8>>
+pub fn remove_exif(&[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
+pub fn remove_icc(&[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
+pub fn remove_xmp(&[u8]) -> error::Result<alloc::vec::Vec<u8>> [also: metadata]
 
-## trait impls (24 types)
+## trait impls (20 types)
 
-AnimationDecoder: Drop, Forget, Move
-AnimationEncoder: Drop, Forget, Move
-AnimationInfo: Clone, Debug, Forget, Move
-DecodeStatus: Clone, Copy, Debug, Eq, Forget, Move, PartialEq
-Frame: Clone, Debug, Forget, Move
+AnimationDecoder: Drop
+AnimationEncoder: Drop
+AnimationInfo: Clone, Debug
+DecodeStatus: Clone, Copy, Debug, Eq, PartialEq
+Frame: Clone, Debug
 Limits: From<zencodec::limits::ResourceLimits>
 StreamingDecoder<'_>: Drop
-StreamingDecoder<'a>: Forget, Move
-StreamingEncoder: Forget, Move
-compat::webp_animation::Decoder<'a>: Forget, IntoIterator, Move
-compat::webp_animation::DecoderIterator: Forget, Iterator, Move
-compat::webp_animation::Encoder: Forget, Move
+compat::webp_animation::Decoder<'a>: IntoIterator
+compat::webp_animation::DecoderIterator: Iterator
 error::Error: From<zencodec::capabilities::UnsupportedOperation>, zencodec::error::CategorizedError
-zencodec::WebpAnimationFrameDecoder: Forget, Move, zencodec::traits::decoder::AnimationFrameDecoder
-zencodec::WebpAnimationFrameEncoder: Forget, Move, zencodec::traits::encoder::AnimationFrameEncoder
-zencodec::WebpDecodeJob: Forget, Move, zencodec::traits::decoding::DecodeJob<'a>
+zencodec::WebpAnimationFrameDecoder: zencodec::traits::decoder::AnimationFrameDecoder
+zencodec::WebpAnimationFrameEncoder: zencodec::traits::encoder::AnimationFrameEncoder
+zencodec::WebpDecodeJob: zencodec::traits::decoding::DecodeJob<'a>
 zencodec::WebpDecoder<'_>: zencodec::traits::decoder::Decode
-zencodec::WebpDecoder<'a>: Forget, Move
-zencodec::WebpDecoderConfig: Clone, Debug, Default, Forget, Move, zencodec::traits::decoding::DecoderConfig
-zencodec::WebpEncodeJob: Forget, Move, zencodec::traits::encoding::EncodeJob
-zencodec::WebpEncoder: Forget, Move, zencodec::traits::encoder::Encoder
-zencodec::WebpEncoderConfig: Clone, Debug, Forget, Move, zencodec::traits::encoding::EncoderConfig
-zencodec::WebpStreamingDecoder: Forget, Move, zencodec::traits::decoder::StreamingDecode
+zencodec::WebpDecoderConfig: Clone, Debug, Default, zencodec::traits::decoding::DecoderConfig
+zencodec::WebpEncodeJob: zencodec::traits::encoding::EncodeJob
+zencodec::WebpEncoder: zencodec::traits::encoder::Encoder
+zencodec::WebpEncoderConfig: Clone, Debug, zencodec::traits::encoding::EncoderConfig
+zencodec::WebpStreamingDecoder: zencodec::traits::decoder::StreamingDecode
 zencodec::limits::ResourceLimits: From<Limits>
 
 ## auto traits

@@ -10,14 +10,14 @@
 ## summary
 #
 #   free functions                              4
-#   inherent methods                           13
-#   trait roster entries (type × trait)        15
+#   inherent methods                           14
+#   trait roster entries (type × trait)        18
 #
 # per-module pub lines:
-#   (root)                           16
+#   (root)                           17
 #   error                             1
 
-## items (17 lines)
+## items (18 lines)
 
 pub fn AnimationEncoder::add_frame<P: types::EncodePixel>(&mut self, &[P], i32) -> error::Result<()>
 pub fn DecodeStatus::assert_fields_are_eq(&self)
@@ -29,6 +29,7 @@ pub fn Encoder<'a>::from_pixels_stride<P: types::EncodePixel>(&'a [P], u32, u32,
 pub fn EncoderConfig::encode<P: types::EncodePixel>(&self, &[P], u32, u32, impl enough::Stop) -> error::Result<alloc::vec::Vec<u8>>
 pub fn EncoderConfig::encode_img<P: types::EncodePixel>(&self, imgref::ImgRef<'_, P>, impl enough::Stop) -> error::Result<alloc::vec::Vec<u8>>
 pub fn ImageInfo::assert_fields_are_eq(&self)
+pub fn ImageMetadata<'a>::assert_fields_are_eq(&self)
 pub fn LimitExceeded::assert_fields_are_eq(&self)
 pub fn Limits::assert_fields_are_eq(&self)
 pub fn decode<P: types::DecodePixel>(&[u8]) -> error::Result<(alloc::vec::Vec<P>, u32, u32)>
@@ -37,15 +38,18 @@ pub fn decode_into<P: types::DecodePixel>(&[u8], &mut [P], u32) -> error::Result
 pub fn decode_to_img<P: types::DecodePixel>(&[u8]) -> error::Result<imgref::ImgVec<P>>
 pub fn error::Error::assert_fields_are_eq(&self)
 
-## trait impls (15 types)
+## trait impls (18 types)
 
 AlphaFilter: TrivialClone
 BitstreamFormat: TrivialClone
 ColorMode: TrivialClone
 DecodeStatus: TrivialClone
 ImageHint: TrivialClone
+ImageMetadata<'a>: TrivialClone
 Limits: TrivialClone
+PixelLayout: TrivialClone
 Preset: TrivialClone
+UpsamplingMethod: TrivialClone
 YuvPlanesRef<'a>: TrivialClone
 compat::webp::PixelLayout: TrivialClone
 compat::webp_animation::ColorMode: TrivialClone

@@ -74,19 +74,53 @@ use zenwebp::zencodec::{WebpDecoderConfig, WebpEncoderConfig};
 
 See [`examples-crates/zencodec-swap-demo`](https://github.com/imazen/webpx/tree/main/examples-crates/zencodec-swap-demo) for a runnable binary that compiles the exact same `main()` against either crate.
 
-### From `webpx`'s native API
+### Native requests
 
-| `webpx` | `zenwebp` |
+A reusable config supplies the policy. The request borrows the input and any metadata.
+This byte request example uses the same calls in webpx and zenwebp 0.5.
+
+```rust
+use webpx::{DecodeConfig, DecodeRequest, EncodeRequest, LosslessConfig, PixelLayout};
+
+let source = [211, 35, 17, 0, 25, 178, 99, 255];
+let config = LosslessConfig::new().with_exact(true);
+let webp = EncodeRequest::lossless(&config, &source, PixelLayout::Rgba8, 2, 1)
+    .encode()?;
+let (rgba, width, height) = DecodeRequest::new(&DecodeConfig::default(), &webp)
+    .decode_rgba()?;
+assert_eq!((width, height), (2, 1));
+assert_eq!(rgba, source);
+# Ok::<(), webpx::At<webpx::Error>>(())
+```
+
+Use `DecodeRequest::decode()` or `oneshot::decode()` for a `zenpixels::PixelBuf`.
+Pass its view to `EncodeRequest::lossless_view` to keep the layout and stride with the pixels.
+These methods follow zenwebp's upcoming typed-pixel API.
+
+```rust
+use webpx::{EncodeRequest, LosslessConfig, oneshot};
+
+let pixels = oneshot::decode(&webp)?;
+let config = LosslessConfig::new().with_exact(true);
+let encoded = EncodeRequest::lossless_view(&config, pixels.as_view()).encode()?;
+# Ok::<(), webpx::At<webpx::Error>>(())
+```
+
+Existing `Encoder`, `Decoder`, `DecoderConfig`, root byte decoders and `imgref`
+helpers continue to work.
+
+| Surface | libwebp-backed behavior |
 |---|---|
-| `webpx::decode_rgba(&bytes)` / `decode_rgb` / `_into` | `zenwebp::oneshot::decode_rgba(&bytes)` / `decode_rgb` / `_into` |
-| `Decoder::new(&bytes)?.config(cfg).decode_rgba_raw()` | `DecodeRequest::new(&DecodeConfig::default().limits(limits), &bytes).decode_rgba()` |
-| `Encoder::new_rgba(&px, w, h).quality(85.0).encode(stop)` | `EncodeRequest::lossy(&LossyConfig::new().with_quality(85.0), &px, PixelLayout::Rgba8, w, h).with_stop(&stop).encode()` |
-| `Encoder::new_rgba(&px, w, h).lossless(true).encode(stop)` | `EncodeRequest::lossless(&LosslessConfig::new(), &px, PixelLayout::Rgba8, w, h).with_stop(&stop).encode()` |
-| `Limits::default().with_max_pixels(...)` | `zenwebp::Limits::default().max_total_pixels(...)` |
-| `AnimationEncoder` / `AnimationDecoder` | `zenwebp::mux::AnimationEncoder` / `zenwebp::mux::AnimationDecoder` |
-| `embed_icc` / `get_icc_profile_with_limits` | `zenwebp::metadata::{embed_icc, icc_profile}` |
+| Packed pixels | `PixelView` accepts 8-bit RGB, RGBA, BGR and BGRA with full-range sRGB or an active RGB ICC profile. Choose an explicit conversion for linear, high-precision or other inputs. |
+| Planar pixels | `lossy_planar` borrows centered or unspecified-siting U8 YCbCr 4:2:0, with optional straight alpha. Tight planes borrow their storage. Padded or banded planes are packed to a common chroma stride. `decode_planar` returns BT.601 narrow-range planes. |
+| Metadata | The `icc` feature enables `metadata::{embed, icc_profile, exif, xmp}` and typed readback of embedded ICC. Raw byte decode remains available for ICC-tagged files on minimal builds. |
+| Animation | Use `zencodec` for portable frame durations. The native `AnimationEncoder::add_frame_pixels` takes full-canvas frames and start timestamps. The native decoder reports end timestamps. |
+| Limits and cancellation | Defaults follow webpx's limits. libwebp's encoder caps dimensions at 16,383 per axis. Native decode checks the stop token around the synchronous call. Native encode also checks libwebp callbacks. |
+| Encoder tuning | libwebp exposes SharpYUV on/off and controls its parameters internally. zenwebp exposes SharpYUV under its expert feature. Backend-specific quality, rate control, metric targeting and memory budgets differ. |
 
-For byte-exact libwebp parity while migrating lossy pipelines, pass `LossyConfig::new().with_cost_model(CostModel::StrictLibwebpParity)`.
+`webpx` returns its own traced native errors. Shared error categories are available
+through `zencodec::CodecError`. Backend options such as exact crop and scale
+remain available through `DecoderConfig`.
 
 ## Upgrading `webpx` 0.4.x → 0.5
 

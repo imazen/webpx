@@ -493,6 +493,7 @@ pub mod prelude {
 #[cfg(all(test, feature = "animation", feature = "decode", feature = "encode"))]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     #[test]
     fn test_encode_decode_animation() {

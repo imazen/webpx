@@ -152,6 +152,12 @@ impl Default for Limits {
 }
 
 impl Limits {
+    /// Set both maximum image dimensions.
+    #[must_use]
+    pub fn max_dimensions(self, width: u32, height: u32) -> Self {
+        self.with_max_width(width).with_max_height(height)
+    }
+
     /// No webpx-side limits — only libwebp's intrinsic caps apply.
     ///
     /// Use this when you trust the input source unconditionally

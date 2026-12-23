@@ -6,33 +6,40 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: webpx.txt 496 lines (supported surface) | webpx.features.txt 192 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 32 lines (32 hidden + 0 excluded-feature)
+# files: webpx.txt 662 lines (supported surface) | webpx.features.txt 196 added (features: animation,decode,encode,icc,std,streaming,zencodec) | webpx.internal.txt 36 lines (36 hidden + 0 excluded-feature)
 
 ## summary
 #
-#   pub modules                                 7
-#   pub types (struct/enum/trait/alias)        44
-#   free functions                             19
-#   inherent methods                          164
-#   struct fields                              94
-#   enum variants                             130
-#   re-exports                                  9
-#   trait roster entries (type × trait)       214
-#   auto-trait-complete types                  37
+#   pub modules                                 9
+#   pub types (struct/enum/trait/alias)        63
+#   pub consts/statics                          6
+#   free functions                             39
+#   inherent methods                          275
+#   struct fields                             113
+#   enum variants                             138
+#   re-exports                                 12
+#   trait roster entries (type × trait)       166
+#   auto-trait-complete types                  43
+#   auto-trait exceptions                       2
 #
 # per-module pub lines:
-#   (root)                          324
+#   (root)                          467
 #   compat                           76
+#   decoder                          35
 #   error                            44
 #   heuristics                       23
+#   oneshot                          10
 
-## items (457 lines)
+## items (619 lines)
 
 pub mod webpx
 pub use At
+pub use NoPulse
 pub use Orientation
+pub use Pulse
 pub use ResultAtExt
 pub use Stop
+pub use StopOnly
 pub use StopReason
 pub use Unstoppable
 pub use at
@@ -40,7 +47,6 @@ pub use at
 pub use at_crate
 pub mod compat
 pub mod compat::webp
-pub enum compat::webp::PixelLayout
 pub compat::webp::PixelLayout::Rgb
 pub compat::webp::PixelLayout::Rgba
 pub fn compat::webp::PixelLayout::bytes_per_pixel(&self) -> u8
@@ -110,6 +116,67 @@ pub compat::webp_animation::LossyEncodingConfig::segments: i32
 pub struct compat::webp_animation::WebPData(_)
 pub fn compat::webp_animation::WebPData::is_empty(&self) -> bool
 pub fn compat::webp_animation::WebPData::len(&self) -> usize
+pub mod decoder
+pub decoder::UpsamplingMethod::Bilinear
+pub decoder::UpsamplingMethod::Simple
+pub fn DecodeConfig::from_native(DecoderConfig) -> Self
+pub fn DecodeConfig::limits(self, Limits) -> Self
+pub fn DecodeConfig::max_dimensions(self, u32, u32) -> Self
+pub fn DecodeConfig::no_fancy_upsampling(self) -> Self
+pub fn DecodeConfig::upsampling(self, UpsamplingMethod) -> Self
+pub fn DecodeConfig::with_dithering_strength(self, u8) -> Self
+pub fn DecodeRequest<'a>::decode(self) -> error::Result<zenpixels::pixel::buf::PixelBuf>
+pub fn DecodeRequest<'a>::decode_planar(self) -> error::Result<zenpixels::planar::PlanarBuf>
+pub fn DecodeRequest<'a>::decode_rgb(self) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgb_into(self, &mut [u8]) -> error::Result<(u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgba(self) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgba_into(self, &mut [u8]) -> error::Result<(u32, u32)>
+pub fn DecodeRequest<'a>::decode_yuv420(self) -> error::Result<YuvPlanes>
+pub fn DecodeRequest<'a>::info(self) -> error::Result<ImageInfo>
+pub fn DecodeRequest<'a>::new(&'a DecodeConfig, &'a [u8]) -> Self
+pub fn DecodeRequest<'a>::pulse(self, &'a dyn how_far::pulse::Pulse) -> Self
+pub fn DecodeRequest<'a>::stop(self, &'a dyn enough::Stop) -> Self
+pub fn DecodeRequest<'a>::stride(self, u32) -> Self
+pub decoder::ImageInfo::format: BitstreamFormat
+pub decoder::ImageInfo::frame_count: u32
+pub decoder::ImageInfo::has_alpha: bool
+pub decoder::ImageInfo::has_animation: bool
+pub decoder::ImageInfo::height: u32
+pub decoder::ImageInfo::orientation: core::option::Option<zenpixels::orientation::Orientation>
+pub decoder::ImageInfo::width: u32
+pub fn ImageInfo::from_webp(&[u8]) -> error::Result<Self>
+pub decoder::Limits::max_animation_ms: core::option::Option<u64>
+pub decoder::Limits::max_frames: core::option::Option<u32>
+pub decoder::Limits::max_height: core::option::Option<u32>
+pub decoder::Limits::max_input_bytes: core::option::Option<u64>
+pub decoder::Limits::max_metadata_bytes: core::option::Option<u32>
+pub decoder::Limits::max_output_bytes: core::option::Option<u64>
+pub decoder::Limits::max_pixels: core::option::Option<u64>
+pub decoder::Limits::max_total_pixels: core::option::Option<u64>
+pub decoder::Limits::max_width: core::option::Option<u32>
+pub fn Limits::check_animation(&self, u32, u32, u32) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_animation_ms(&self, u64) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_dimensions(&self, u32, u32) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_frames(&self, u32) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_input_size(&self, u64) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_metadata_bytes(&self, u32) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_output_size(&self, u64) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_still_image(&self, u32, u32) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::check_total_pixels(&self, u64) -> core::result::Result<(), LimitExceeded>
+pub fn Limits::has_any(&self) -> bool
+pub fn Limits::max_dimensions(self, u32, u32) -> Self
+pub fn Limits::none() -> Self
+pub fn Limits::with_max_animation_ms(self, u64) -> Self
+pub fn Limits::with_max_frames(self, u32) -> Self
+pub fn Limits::with_max_height(self, u32) -> Self
+pub fn Limits::with_max_input_bytes(self, u64) -> Self
+pub fn Limits::with_max_metadata_bytes(self, u32) -> Self
+pub fn Limits::with_max_output_bytes(self, u64) -> Self
+pub fn Limits::with_max_pixels(self, u64) -> Self
+pub fn Limits::with_max_total_pixels(self, u64) -> Self
+pub fn Limits::with_max_width(self, u32) -> Self
+pub fn decoder::decode(&[u8]) -> DecodeResult<zenpixels::pixel::buf::PixelBuf> [also: oneshot]
+pub fn decoder::decode_yuv420(&[u8]) -> error::Result<YuvPlanes> [also: oneshot]
 pub mod error
 pub error::DecodingError::BitstreamError = 3
 pub error::DecodingError::InvalidParam = 2
@@ -174,6 +241,7 @@ pub fn heuristics::estimate_animation_encode(u32, u32, u32, &EncoderConfig) -> h
 pub fn heuristics::estimate_decode(u32, u32, u8) -> heuristics::DecodeEstimate
 pub fn heuristics::estimate_decode_zerocopy(u32, u32) -> heuristics::DecodeEstimate
 pub fn heuristics::estimate_encode(u32, u32, u8, &EncoderConfig) -> heuristics::EncodeEstimate
+pub mod oneshot
 #[non_exhaustive] #[repr(i32)] pub enum AlphaFilter
 pub AlphaFilter::Best = 2
 pub AlphaFilter::Fast = 1
@@ -269,6 +337,17 @@ pub MuxError::MemoryError = -3
 pub MuxError::NotEnoughData = -4
 pub MuxError::NotFound = 0
 pub MuxError::Ok = 1
+pub enum PixelLayout [also: compat::webp]
+pub PixelLayout::Bgr
+pub PixelLayout::Bgra
+pub PixelLayout::Rgb
+pub PixelLayout::Rgba
+pub const PixelLayout::Bgr8: Self
+pub const PixelLayout::Bgra8: Self
+pub const PixelLayout::Rgb8: Self
+pub const PixelLayout::Rgba8: Self
+pub const fn PixelLayout::bytes_per_pixel(self) -> usize
+pub const fn PixelLayout::has_alpha(self) -> bool
 #[non_exhaustive] #[repr(i32)] pub enum Preset
 pub Preset::Default = 0
 pub Preset::Drawing = 3
@@ -276,6 +355,29 @@ pub Preset::Icon = 4
 pub Preset::Photo = 2
 pub Preset::Picture = 1
 pub Preset::Text = 5
+pub enum UpsamplingMethod [also: decoder]
+pub UpsamplingMethod::Bilinear
+pub UpsamplingMethod::Simple
+pub struct DecodeConfig(_) [also: decoder]
+pub fn DecodeConfig::from_native(DecoderConfig) -> Self
+pub fn DecodeConfig::limits(self, Limits) -> Self
+pub fn DecodeConfig::max_dimensions(self, u32, u32) -> Self
+pub fn DecodeConfig::no_fancy_upsampling(self) -> Self
+pub fn DecodeConfig::upsampling(self, UpsamplingMethod) -> Self
+pub fn DecodeConfig::with_dithering_strength(self, u8) -> Self
+pub struct DecodeRequest<'a> [also: decoder]
+pub fn DecodeRequest<'a>::decode(self) -> error::Result<zenpixels::pixel::buf::PixelBuf>
+pub fn DecodeRequest<'a>::decode_planar(self) -> error::Result<zenpixels::planar::PlanarBuf>
+pub fn DecodeRequest<'a>::decode_rgb(self) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgb_into(self, &mut [u8]) -> error::Result<(u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgba(self) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
+pub fn DecodeRequest<'a>::decode_rgba_into(self, &mut [u8]) -> error::Result<(u32, u32)>
+pub fn DecodeRequest<'a>::decode_yuv420(self) -> error::Result<YuvPlanes>
+pub fn DecodeRequest<'a>::info(self) -> error::Result<ImageInfo>
+pub fn DecodeRequest<'a>::new(&'a DecodeConfig, &'a [u8]) -> Self
+pub fn DecodeRequest<'a>::pulse(self, &'a dyn how_far::pulse::Pulse) -> Self
+pub fn DecodeRequest<'a>::stop(self, &'a dyn enough::Stop) -> Self
+pub fn DecodeRequest<'a>::stride(self, u32) -> Self
 pub struct Decoder<'a> [also: compat::webp]
 pub fn Decoder<'a>::config(self, DecoderConfig) -> Self
 pub fn Decoder<'a>::crop(self, u32, u32, u32, u32) -> Self
@@ -310,6 +412,26 @@ pub fn DecoderConfig::no_fancy_upsampling(self, bool) -> Self
 pub fn DecoderConfig::scale(self, u32, u32) -> Self
 pub fn DecoderConfig::use_threads(self, bool) -> Self
 pub fn DecoderConfig::with_dithering_strength(self, u8) -> Self
+pub struct EncodeRequest<'a>
+pub fn EncodeRequest<'a>::encode(self) -> error::Result<alloc::vec::Vec<u8>>
+pub fn EncodeRequest<'a>::encode_into(self, &mut alloc::vec::Vec<u8>) -> error::Result<()>
+pub fn EncodeRequest<'a>::encode_to(self, impl core::io::write::Write) -> error::Result<()>
+pub fn EncodeRequest<'a>::lossless(&'a LosslessConfig, &'a [u8], PixelLayout, u32, u32) -> Self
+pub fn EncodeRequest<'a>::lossless_view(&'a LosslessConfig, zenpixels::pixel::view::PixelView<'a>) -> Self
+pub fn EncodeRequest<'a>::lossy(&'a LossyConfig, &'a [u8], PixelLayout, u32, u32) -> Self
+pub fn EncodeRequest<'a>::lossy_planar(&'a LossyConfig, zenpixels::planar::PlanarView<'a>) -> Self
+pub fn EncodeRequest<'a>::lossy_view(&'a LossyConfig, zenpixels::pixel::view::PixelView<'a>) -> Self
+pub fn EncodeRequest<'a>::new(&'a EncoderConfig, &'a [u8], PixelLayout, u32, u32) -> Self
+pub fn EncodeRequest<'a>::new_view(&'a EncoderConfig, zenpixels::pixel::view::PixelView<'a>) -> Self
+pub fn EncodeRequest<'a>::with_byte_stride(self, usize) -> Self
+pub fn EncodeRequest<'a>::with_exif(self, &'a [u8]) -> Self
+pub fn EncodeRequest<'a>::with_icc_profile(self, &'a [u8]) -> Self
+pub fn EncodeRequest<'a>::with_limits(self, Limits) -> Self
+pub fn EncodeRequest<'a>::with_metadata(self, ImageMetadata<'a>) -> Self
+pub fn EncodeRequest<'a>::with_pulse(self, &'a dyn how_far::pulse::Pulse) -> Self
+pub fn EncodeRequest<'a>::with_stop(self, &'a dyn enough::Stop) -> Self
+pub fn EncodeRequest<'a>::with_stride(self, usize) -> Self
+pub fn EncodeRequest<'a>::with_xmp(self, &'a [u8]) -> Self
 #[non_exhaustive] pub struct EncodeStats
 pub EncodeStats::alpha_data_size: u32
 pub EncodeStats::block_count: [u32; 3]
@@ -375,6 +497,7 @@ pub fn EncoderConfig::near_lossless(self, u8) -> Self
 pub fn EncoderConfig::new() -> Self
 pub fn EncoderConfig::new_lossless() -> Self
 pub fn EncoderConfig::new_lossless_level(u8) -> Self
+pub fn EncoderConfig::new_lossy() -> Self
 pub fn EncoderConfig::partition_limit(self, u8) -> Self
 pub fn EncoderConfig::partitions(self, u8) -> Self
 pub fn EncoderConfig::pass(self, u8) -> Self
@@ -388,7 +511,10 @@ pub fn EncoderConfig::sns_strength(self, u8) -> Self
 pub fn EncoderConfig::target_psnr(self, f32) -> Self
 pub fn EncoderConfig::target_size(self, u32) -> Self
 pub fn EncoderConfig::thread_level(self, u8) -> Self
+pub fn EncoderConfig::with_method(self, u8) -> Self
 pub fn EncoderConfig::with_preset(Preset, f32) -> Self
+pub fn EncoderConfig::with_quality(self, f32) -> Self
+pub fn EncoderConfig::with_sharp_yuv(self, bool) -> Self
 pub fn EncoderConfig::encode<P: EncodePixel>(&self, &[P], u32, u32, impl enough::Stop) -> error::Result<alloc::vec::Vec<u8>>
 pub fn EncoderConfig::encode_bgr(&self, &[u8], u32, u32, impl enough::Stop) -> error::Result<alloc::vec::Vec<u8>>
 pub fn EncoderConfig::encode_bgra(&self, &[u8], u32, u32, impl enough::Stop) -> error::Result<alloc::vec::Vec<u8>>
@@ -402,7 +528,7 @@ pub fn EncoderConfig::get_preset(&self) -> Preset
 pub fn EncoderConfig::get_quality(&self) -> f32
 pub fn EncoderConfig::is_lossless(&self) -> bool
 pub fn EncoderConfig::validate(&self) -> error::Result<()>
-#[non_exhaustive] pub struct ImageInfo
+#[non_exhaustive] pub struct ImageInfo [also: decoder]
 pub ImageInfo::format: BitstreamFormat
 pub ImageInfo::frame_count: u32
 pub ImageInfo::has_alpha: bool
@@ -411,7 +537,15 @@ pub ImageInfo::height: u32
 pub ImageInfo::orientation: core::option::Option<zenpixels::orientation::Orientation>
 pub ImageInfo::width: u32
 pub fn ImageInfo::from_webp(&[u8]) -> error::Result<Self>
-#[non_exhaustive] pub struct Limits
+pub struct ImageMetadata<'a>
+pub ImageMetadata::exif: core::option::Option<&'a [u8]>
+pub ImageMetadata::icc_profile: core::option::Option<&'a [u8]>
+pub ImageMetadata::xmp: core::option::Option<&'a [u8]>
+pub fn ImageMetadata<'a>::new() -> Self
+pub fn ImageMetadata<'a>::with_exif(self, &'a [u8]) -> Self
+pub fn ImageMetadata<'a>::with_icc_profile(self, &'a [u8]) -> Self
+pub fn ImageMetadata<'a>::with_xmp(self, &'a [u8]) -> Self
+#[non_exhaustive] pub struct Limits [also: decoder]
 pub Limits::max_animation_ms: core::option::Option<u64>
 pub Limits::max_frames: core::option::Option<u32>
 pub Limits::max_height: core::option::Option<u32>
@@ -431,6 +565,7 @@ pub fn Limits::check_output_size(&self, u64) -> core::result::Result<(), LimitEx
 pub fn Limits::check_still_image(&self, u32, u32) -> core::result::Result<(), LimitExceeded>
 pub fn Limits::check_total_pixels(&self, u64) -> core::result::Result<(), LimitExceeded>
 pub fn Limits::has_any(&self) -> bool
+pub fn Limits::max_dimensions(self, u32, u32) -> Self
 pub fn Limits::none() -> Self
 pub fn Limits::with_max_animation_ms(self, u64) -> Self
 pub fn Limits::with_max_frames(self, u32) -> Self
@@ -441,6 +576,32 @@ pub fn Limits::with_max_output_bytes(self, u64) -> Self
 pub fn Limits::with_max_pixels(self, u64) -> Self
 pub fn Limits::with_max_total_pixels(self, u64) -> Self
 pub fn Limits::with_max_width(self, u32) -> Self
+pub struct LosslessConfig
+pub fn LosslessConfig::new() -> Self
+pub fn LosslessConfig::with_alpha_quality(self, u8) -> Self
+pub fn LosslessConfig::with_limits(self, Limits) -> Self
+pub fn LosslessConfig::with_max_dimensions(self, u32, u32) -> Self
+pub fn LosslessConfig::with_method(self, u8) -> Self
+pub fn LosslessConfig::with_quality(self, f32) -> Self
+pub fn LosslessConfig::with_exact(self, bool) -> Self
+pub fn LosslessConfig::with_near_lossless(self, u8) -> Self
+pub struct LossyConfig
+pub fn LossyConfig::new() -> Self
+pub fn LossyConfig::with_alpha_quality(self, u8) -> Self
+pub fn LossyConfig::with_limits(self, Limits) -> Self
+pub fn LossyConfig::with_max_dimensions(self, u32, u32) -> Self
+pub fn LossyConfig::with_method(self, u8) -> Self
+pub fn LossyConfig::with_quality(self, f32) -> Self
+pub fn LossyConfig::with_filter_sharpness(self, u8) -> Self
+pub fn LossyConfig::with_filter_strength(self, u8) -> Self
+pub fn LossyConfig::with_partition_limit(self, u8) -> Self
+pub fn LossyConfig::with_preset(Preset, f32) -> Self
+pub fn LossyConfig::with_preset_value(self, Preset) -> Self
+pub fn LossyConfig::with_segments(self, u8) -> Self
+pub fn LossyConfig::with_sharp_yuv(self, bool) -> Self
+pub fn LossyConfig::with_sns_strength(self, u8) -> Self
+pub fn LossyConfig::with_target_psnr(self, f32) -> Self
+pub fn LossyConfig::with_target_size(self, u32) -> Self
 pub struct WebPData
 pub fn WebPData::as_slice(&self) -> &[u8]
 pub fn WebPData::is_empty(&self) -> bool
@@ -456,6 +617,7 @@ pub YuvPlanes::v_stride: usize
 pub YuvPlanes::width: u32
 pub YuvPlanes::y: alloc::vec::Vec<u8>
 pub YuvPlanes::y_stride: usize
+pub fn YuvPlanes::into_planar_buf(self) -> error::Result<zenpixels::planar::PlanarBuf>
 pub fn YuvPlanes::new(u32, u32, bool) -> Self
 pub fn YuvPlanes::new_checked(u32, u32, bool) -> core::option::Option<Self>
 pub fn YuvPlanes::uv_dimensions(&self) -> (u32, u32)
@@ -472,61 +634,69 @@ pub YuvPlanesRef::y: &'a [u8]
 pub YuvPlanesRef::y_stride: usize
 pub fn decode<P: DecodePixel>(&[u8]) -> error::Result<(alloc::vec::Vec<P>, u32, u32)>
 pub fn decode_append<P: DecodePixel>(&[u8], &mut alloc::vec::Vec<P>) -> error::Result<(u32, u32)>
-pub fn decode_bgr(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
-pub fn decode_bgr_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)>
-pub fn decode_bgra(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
-pub fn decode_bgra_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)>
+pub fn decode_bgr(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)> [also: decoder, oneshot]
+pub fn decode_bgr_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)> [also: decoder, oneshot]
+pub fn decode_bgra(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)> [also: decoder, oneshot]
+pub fn decode_bgra_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)> [also: decoder, oneshot]
 pub fn decode_into<P: DecodePixel>(&[u8], &mut [P], u32) -> error::Result<(u32, u32)>
-pub fn decode_rgb(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
-pub fn decode_rgb_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)>
-pub fn decode_rgba(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)>
-pub fn decode_rgba_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)>
+pub fn decode_rgb(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)> [also: decoder, oneshot]
+pub fn decode_rgb_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)> [also: decoder, oneshot]
+pub fn decode_rgba(&[u8]) -> error::Result<(alloc::vec::Vec<u8>, u32, u32)> [also: decoder, oneshot]
+pub fn decode_rgba_into(&[u8], &mut [u8], u32) -> error::Result<(u32, u32)> [also: decoder, oneshot]
 pub fn decode_to_img<P: DecodePixel>(&[u8]) -> error::Result<imgref::ImgVec<P>>
 pub fn decode_yuv(&[u8]) -> error::Result<YuvPlanes>
 pub fn version() -> (u32, u32, u32)
+pub type DecodeError = error::Error [also: decoder]
+pub type DecodeResult<T> = error::Result<T> [also: decoder]
+pub type EncodeError = error::Error
+pub type EncodeResult<T> = error::Result<T>
 pub type Result<T> = core::result::Result<T, whereat::at::At<error::Error>> [also: error]
 
-## trait impls (38 types)
+## trait impls (40 types)
 
-AlphaFilter: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-BitstreamFormat: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-ColorMode: Clone, Copy, Debug, Default, Eq, Forget, From<compat::webp_animation::ColorMode>, Move, PartialEq
-Decoder<'a>: Forget, Move
-DecoderConfig: Clone, Debug, Default, Forget, Move
-EncodeStats: Clone, Debug, Default, Forget, Move
-Encoder<'a>: Forget, Move
-EncoderConfig: Clone, Debug, Default, Forget, Move
-ImageHint: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-ImageInfo: Clone, Debug, Eq, Forget, Move, PartialEq
-LimitExceeded: Clone, Debug, Display, Eq, Error, Forget, Move, PartialEq
-Limits: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-Preset: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-WebPData: AsRef<[u8]>, Debug, Deref, Drop, Forget, Move
-YuvPlanes: Clone, Debug, Forget, Move
-YuvPlanesRef<'a>: Clone, Copy, Debug, Forget, From<&'a YuvPlanes>, Move
+AlphaFilter: Clone, Copy, Debug, Default, Eq, PartialEq
+BitstreamFormat: Clone, Copy, Debug, Default, Eq, PartialEq
+ColorMode: Clone, Copy, Debug, Default, Eq, From<compat::webp_animation::ColorMode>, PartialEq
+DecodeConfig: Clone, Debug, Default
+DecoderConfig: Clone, Debug, Default
+EncodeStats: Clone, Debug, Default
+EncoderConfig: Clone, Debug, Default
+ImageHint: Clone, Copy, Debug, Default, Eq, PartialEq
+ImageInfo: Clone, Debug, Eq, PartialEq
+ImageMetadata<'a>: Clone, Copy, Debug, Default, Eq, PartialEq
+LimitExceeded: Clone, Debug, Display, Eq, Error, PartialEq
+Limits: Clone, Copy, Debug, Default, Eq, PartialEq
+LosslessConfig: Clone, Debug, Default
+LossyConfig: Clone, Debug, Default
+PixelLayout: Clone, Copy, Debug, Eq, PartialEq
+Preset: Clone, Copy, Debug, Default, Eq, PartialEq
+UpsamplingMethod: Clone, Copy, Debug, Default, Eq, PartialEq
+WebPData: AsRef<[u8]>, Debug, Deref, Drop
+YuvPlanes: Clone, Debug
+YuvPlanesRef<'a>: Clone, Copy, Debug, From<&'a YuvPlanes>
 alloc::vec::Vec<u8>: From<WebPData>
-compat::webp::BitstreamFeatures: Debug, Forget, Move
-compat::webp::Decoder<'a>: Forget, Move
-compat::webp::Encoder<'a>: Forget, Move
-compat::webp::PixelLayout: Clone, Copy, Debug, Eq, Forget, Move, PartialEq
-compat::webp::WebPImage: Debug, Forget, Move
-compat::webp::WebPMemory: AsRef<[u8]>, Debug, Deref, Forget, Move
-compat::webp_animation::ColorMode: Clone, Copy, Debug, Default, Eq, Forget, Move, PartialEq
-compat::webp_animation::DecoderOptions: Clone, Debug, Default, Forget, Move
-compat::webp_animation::EncoderOptions: Clone, Debug, Default, Forget, Move
-compat::webp_animation::EncodingConfig: Clone, Debug, Default, Forget, Move
-compat::webp_animation::EncodingType: Clone, Debug, Forget, Move
-compat::webp_animation::Error: Debug, Display, Forget, Move, PartialEq
-compat::webp_animation::Frame: Clone, Debug, Forget, Move
-compat::webp_animation::LossyEncodingConfig: Clone, Debug, Default, Forget, Move
-compat::webp_animation::WebPData: AsRef<[u8]>, Debug, Deref, Forget, Move
-error::DecodingError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
-error::EncodingError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
-error::Error: Clone, Debug, Display, Eq, Error, Forget, From<LimitExceeded>, From<enough::reason::StopReason>, Move, PartialEq
-error::MuxError: Clone, Copy, Debug, Display, Eq, Forget, From<i32>, Move, PartialEq
-heuristics::DecodeEstimate: Clone, Copy, Debug, Forget, Move
-heuristics::EncodeEstimate: Clone, Copy, Debug, Forget, Move
+compat::webp::BitstreamFeatures: Debug
+compat::webp::PixelLayout: Clone, Copy, Debug, Eq, PartialEq
+compat::webp::WebPImage: Debug
+compat::webp::WebPMemory: AsRef<[u8]>, Debug, Deref
+compat::webp_animation::ColorMode: Clone, Copy, Debug, Default, Eq, PartialEq
+compat::webp_animation::DecoderOptions: Clone, Debug, Default
+compat::webp_animation::EncoderOptions: Clone, Debug, Default
+compat::webp_animation::EncodingConfig: Clone, Debug, Default
+compat::webp_animation::EncodingType: Clone, Debug
+compat::webp_animation::Error: Debug, Display, PartialEq
+compat::webp_animation::Frame: Clone, Debug
+compat::webp_animation::LossyEncodingConfig: Clone, Debug, Default
+compat::webp_animation::WebPData: AsRef<[u8]>, Debug, Deref
+error::DecodingError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
+error::EncodingError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
+error::Error: Clone, Debug, Display, Eq, Error, From<LimitExceeded>, From<enough::reason::StopReason>, PartialEq
+error::MuxError: Clone, Copy, Debug, Display, Eq, From<i32>, PartialEq
+heuristics::DecodeEstimate: Clone, Copy, Debug
+heuristics::EncodeEstimate: Clone, Copy, Debug
 
 ## auto traits
 
-37 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+43 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+DecodeRequest<'a>: !RefUnwindSafe !UnwindSafe
+EncodeRequest<'a>: !RefUnwindSafe !UnwindSafe

@@ -146,31 +146,42 @@ pub fn embed_xmp(webp_data: &[u8], xmp_data: &[u8]) -> Result<Vec<u8>> {
 
 /// Embed a metadata chunk into WebP data.
 fn embed_chunk(webp_data: &[u8], fourcc: &[u8; 4], chunk_data: &[u8]) -> Result<Vec<u8>> {
-    // Create mux from existing WebP data
-    let mux = unsafe { create_mux_from_data(webp_data, true) };
+    embed_chunks(webp_data, [(fourcc, Some(chunk_data))])
+}
 
+/// Attach the supplied ICC, EXIF and XMP chunks in a single mux pass.
+pub fn embed(webp_data: &[u8], metadata: &crate::ImageMetadata<'_>) -> Result<Vec<u8>> {
+    embed_chunks(
+        webp_data,
+        [
+            (b"ICCP", metadata.icc_profile),
+            (b"EXIF", metadata.exif),
+            (b"XMP ", metadata.xmp),
+        ],
+    )
+}
+
+fn embed_chunks<'a>(
+    webp_data: &[u8],
+    chunks: impl IntoIterator<Item = (&'a [u8; 4], Option<&'a [u8]>)>,
+) -> Result<Vec<u8>> {
+    // The input and metadata slices remain borrowed until the mux is deleted.
+    let mux = unsafe { create_mux_from_data(webp_data, false) };
     if mux.is_null() {
         return Err(at!(Error::MuxError(MuxError::BadData)));
     }
 
-    // Set the chunk
-    let chunk = libwebp_sys::WebPData {
-        bytes: chunk_data.as_ptr(),
-        size: chunk_data.len(),
-    };
-
-    let err = unsafe {
-        libwebp_sys::WebPMuxSetChunk(
-            mux,
-            fourcc.as_ptr() as *const core::ffi::c_char,
-            &chunk,
-            1, // copy_data = true
-        )
-    };
-
-    if err != libwebp_sys::WebPMuxError::WEBP_MUX_OK {
-        unsafe { libwebp_sys::WebPMuxDelete(mux) };
-        return Err(at!(Error::MuxError(MuxError::from(err as i32))));
+    for (fourcc, data) in chunks {
+        let Some(data) = data else { continue };
+        let chunk = libwebp_sys::WebPData {
+            bytes: data.as_ptr(),
+            size: data.len(),
+        };
+        let err = unsafe { libwebp_sys::WebPMuxSetChunk(mux, fourcc.as_ptr().cast(), &chunk, 0) };
+        if err != libwebp_sys::WebPMuxError::WEBP_MUX_OK {
+            unsafe { libwebp_sys::WebPMuxDelete(mux) };
+            return Err(at!(Error::MuxError(MuxError::from(err as i32))));
+        }
     }
 
     // Assemble the output
