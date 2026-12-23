@@ -117,3 +117,47 @@ fn zencodec_treats_it_as_correct_without_double_rotation() {
         render(&px, W, H, Orientation::Rotate90)
     );
 }
+
+#[test]
+fn request_pixels_preserve_orientation_without_relabeling_samples() {
+    use webpx::{DecodeConfig, DecodeRequest, EncodeRequest, LosslessConfig};
+
+    let (webp, rgba) = file(6);
+    let orientation = Orientation::from_exif(6).unwrap();
+    let stored = DecodeRequest::new(&DecodeConfig::default(), &webp)
+        .decode()
+        .unwrap();
+    assert_eq!(stored.orientation(), orientation);
+    let config = LosslessConfig::new();
+    assert!(
+        EncodeRequest::lossless_view(&config, stored.as_view())
+            .encode()
+            .is_err()
+    );
+    let saved = EncodeRequest::lossless_view(&config, stored.as_view())
+        .with_exif(&tiff(6))
+        .encode()
+        .unwrap();
+    assert_eq!(
+        webpx::ImageInfo::from_webp(&saved).unwrap().orientation,
+        Some(orientation)
+    );
+    assert_eq!(webpx::decode_rgba(&saved).unwrap().0, rgba);
+
+    let config = DecodeConfig::from_native(DecoderConfig::new().apply_orientation(true));
+    let displayed = DecodeRequest::new(&config, &webp).decode().unwrap();
+    assert!(displayed.orientation().is_identity());
+    let (expected, width, height) = render(&rgba, W, H, orientation);
+    assert_eq!((displayed.width(), displayed.height()), (width, height));
+    let expected_rgb: Vec<_> = expected
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| &p[..3])
+        .copied()
+        .collect();
+    assert_eq!(
+        displayed.as_view().to_contiguous_bytes().unwrap().as_ref(),
+        expected_rgb
+    );
+}

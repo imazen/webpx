@@ -326,6 +326,7 @@ impl<'a> Decoder<'a> {
 #[cfg(all(test, feature = "decode", feature = "encode"))]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     #[test]
     fn test_encode_decode_roundtrip() {

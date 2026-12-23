@@ -179,6 +179,13 @@ impl WebpEncoderConfig {
         self
     }
 
+    /// Enable libwebp's SharpYUV conversion on lossy encodes.
+    #[must_use]
+    pub fn with_sharp_yuv(mut self, enable: bool) -> Self {
+        self.inner = self.inner.sharp_yuv(enable);
+        self
+    }
+
     /// Set spatial noise shaping (SNS) strength (lossy only, 0–100).
     #[must_use]
     pub fn with_sns_strength(mut self, strength: u8) -> Self {
@@ -645,29 +652,15 @@ fn apply_metadata(
     exif: Option<&[u8]>,
     xmp: Option<&[u8]>,
 ) -> Result<Vec<u8>, At<Error>> {
-    #[cfg(feature = "icc")]
-    {
-        let mut webp = webp;
-        if let Some(icc) = icc {
-            webp = crate::embed_icc(&webp, icc)?;
-        }
-        if let Some(exif) = exif {
-            webp = crate::embed_exif(&webp, exif)?;
-        }
-        if let Some(xmp) = xmp {
-            webp = crate::embed_xmp(&webp, xmp)?;
-        }
-        Ok(webp)
+    let metadata = crate::ImageMetadata {
+        icc_profile: icc,
+        exif,
+        xmp,
+    };
+    if metadata == crate::ImageMetadata::new() {
+        return Ok(webp);
     }
-    #[cfg(not(feature = "icc"))]
-    {
-        if icc.is_some() || exif.is_some() || xmp.is_some() {
-            return Err(at!(Error::InvalidConfig(
-                "webpx built without `icc` feature; metadata cannot be embedded".into(),
-            )));
-        }
-        Ok(webp)
-    }
+    crate::metadata::embed(&webp, &metadata)
 }
 
 /// Bridges `zencodec::SharedPulse` into `enough::Stop`.
@@ -992,8 +985,16 @@ impl WebpDecoderConfig {
         &mut self.inner
     }
 
+    /// Select the lossy chroma upsampler.
+    #[must_use]
+    pub fn with_upsampling(mut self, method: crate::UpsamplingMethod) -> Self {
+        self.inner = self
+            .inner
+            .no_fancy_upsampling(method == crate::UpsamplingMethod::Simple);
+        self
+    }
+
     /// Set chroma dithering strength (0–100; 0 = off).
-    /// Matches `zenwebp::zencodec::WebpDecoderConfig::with_dithering_strength`.
     #[must_use]
     pub fn with_dithering_strength(mut self, strength: u8) -> Self {
         self.inner = self.inner.with_dithering_strength(strength);
@@ -1617,7 +1618,8 @@ pub struct WebpDecoder<'a> {
 
 impl WebpDecoder<'_> {
     fn native_decode(self) -> Result<DecodeOutput, At<Error>> {
-        let _ = &self.stop;
+        let stop = StopBridge(self.stop.as_ref());
+        crate::Stop::check(&stop).map_err(|e| at!(Error::Stopped(e)))?;
         let file = crate::ImageInfo::from_webp(&self.data)?;
         let descriptor = self
             .chosen
@@ -1646,6 +1648,7 @@ impl WebpDecoder<'_> {
         let info = orient_info(info, self.orientation);
         let buf = PixelBuf::from_bytes(bytes, w, h, descriptor)
             .map_err_at(|inner| Error::InvalidInput(format!("{inner:?}")))?;
+        crate::Stop::check(&stop).map_err(|e| at!(Error::Stopped(e)))?;
         Ok(DecodeOutput::new(buf, info))
     }
 }

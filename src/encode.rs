@@ -352,6 +352,23 @@ impl EncoderInput<'_> {
 }
 
 impl<'a> Encoder<'a> {
+    pub(crate) fn from_packed(
+        data: &'a [u8],
+        layout: PixelLayout,
+        width: u32,
+        height: u32,
+        stride: usize,
+    ) -> Result<Self> {
+        crate::ffi::validate::stride_fits_i32(stride, "packed WebP input")?;
+        let stride = stride as u32;
+        Ok(match layout {
+            PixelLayout::Rgba => Self::new_rgba_stride(data, width, height, stride),
+            PixelLayout::Bgra => Self::new_bgra_stride(data, width, height, stride),
+            PixelLayout::Rgb => Self::new_rgb_stride(data, width, height, stride),
+            PixelLayout::Bgr => Self::new_bgr_stride(data, width, height, stride),
+        })
+    }
+
     /// Create a new encoder for contiguous RGBA data.
     ///
     /// For non-contiguous data with stride, use [`Self::new_rgba_stride`].
@@ -860,109 +877,7 @@ impl<'a> Encoder<'a> {
         picture.inner_mut().width = self.width as i32;
         picture.inner_mut().height = self.height as i32;
 
-        // Import pixel data
-        let import_ok = match &self.data {
-            EncoderInput::Rgba { data, stride_bytes } => {
-                validate_buffer_size_stride(data.len(), self.width, self.height, *stride_bytes, 4)?;
-                picture.inner_mut().use_argb = 1;
-                unsafe {
-                    crate::ffi::picture::import_rgba(
-                        picture.as_mut_ptr(),
-                        data,
-                        *stride_bytes as usize,
-                    )
-                }
-            }
-            EncoderInput::Bgra { data, stride_bytes } => {
-                validate_buffer_size_stride(data.len(), self.width, self.height, *stride_bytes, 4)?;
-                picture.inner_mut().use_argb = 1;
-                unsafe {
-                    libwebp_sys::WebPPictureImportBGRA(
-                        picture.as_mut_ptr(),
-                        data.as_ptr(),
-                        *stride_bytes as i32,
-                    )
-                }
-            }
-            EncoderInput::Rgb { data, stride_bytes } => {
-                validate_buffer_size_stride(data.len(), self.width, self.height, *stride_bytes, 3)?;
-                picture.inner_mut().use_argb = 1;
-                unsafe {
-                    libwebp_sys::WebPPictureImportRGB(
-                        picture.as_mut_ptr(),
-                        data.as_ptr(),
-                        *stride_bytes as i32,
-                    )
-                }
-            }
-            EncoderInput::Bgr { data, stride_bytes } => {
-                validate_buffer_size_stride(data.len(), self.width, self.height, *stride_bytes, 3)?;
-                picture.inner_mut().use_argb = 1;
-                unsafe {
-                    libwebp_sys::WebPPictureImportBGR(
-                        picture.as_mut_ptr(),
-                        data.as_ptr(),
-                        *stride_bytes as i32,
-                    )
-                }
-            }
-            EncoderInput::Argb {
-                data,
-                stride_pixels,
-            } => {
-                // Zero-copy fast path: set argb pointer directly without Import.
-                // Use saturating_mul so 32-bit usize (i686) cannot wrap around
-                // a maliciously large stride and bypass the length guard.
-                let min_len = (*stride_pixels as usize).saturating_mul(self.height as usize);
-                if data.len() < min_len {
-                    return Err(at!(Error::InvalidInput(alloc::format!(
-                        "ARGB buffer too small: got {} pixels, expected {}",
-                        data.len(),
-                        min_len
-                    ))));
-                }
-                if *stride_pixels < self.width {
-                    return Err(at!(Error::InvalidInput(alloc::format!(
-                        "ARGB stride too small: got {}, minimum {}",
-                        stride_pixels,
-                        self.width
-                    ))));
-                }
-                // Reject stride values that would wrap to a negative i32
-                // when cast for libwebp's i32 stride parameter.
-                crate::ffi::validate::stride_fits_i32(
-                    *stride_pixels as usize,
-                    "Encoder::new_argb_stride",
-                )?;
-                let pic = picture.inner_mut();
-                pic.use_argb = 1;
-                pic.argb = data.as_ptr() as *mut u32;
-                pic.argb_stride = *stride_pixels as i32;
-                1 // Success - no import function needed (zero-copy)
-            }
-            EncoderInput::Yuv(planes) => {
-                validate_yuv_planes(planes)?;
-                let pic = picture.inner_mut();
-                pic.use_argb = 0;
-                pic.colorspace = if planes.a.is_some() {
-                    libwebp_sys::WebPEncCSP::WEBP_YUV420A
-                } else {
-                    libwebp_sys::WebPEncCSP::WEBP_YUV420
-                };
-                pic.y = planes.y.as_ptr() as *mut _;
-                pic.u = planes.u.as_ptr() as *mut _;
-                pic.v = planes.v.as_ptr() as *mut _;
-                pic.y_stride = planes.y_stride as i32;
-                // u_stride == v_stride is enforced by validate_yuv_planes;
-                // libwebp uses a single uv_stride field for both planes.
-                pic.uv_stride = planes.u_stride as i32;
-                if let Some(a) = &planes.a {
-                    pic.a = a.as_ptr() as *mut _;
-                    pic.a_stride = planes.a_stride as i32;
-                }
-                1 // YUV doesn't use import functions
-            }
-        };
+        let import_ok = self.import_pixels(picture.inner_mut())?;
 
         if import_ok == 0 {
             return Err(at!(Error::EncodeFailed(EncodingError::OutOfMemory)));

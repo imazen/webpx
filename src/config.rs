@@ -285,6 +285,30 @@ impl Default for EncoderConfig {
 impl EncoderConfig {
     // === Constructors ===
 
+    /// Create a lossy configuration using libwebp's defaults.
+    #[must_use]
+    pub fn new_lossy() -> Self {
+        Self::new()
+    }
+
+    /// Set the quality on the 0–100 scale.
+    #[must_use]
+    pub fn with_quality(self, quality: f32) -> Self {
+        self.quality(quality)
+    }
+
+    /// Set the libwebp encoding method (0–6).
+    #[must_use]
+    pub fn with_method(self, method: u8) -> Self {
+        self.method(method)
+    }
+
+    /// Select libwebp's SharpYUV conversion for lossy RGB input.
+    #[must_use]
+    pub fn with_sharp_yuv(self, enabled: bool) -> Self {
+        self.sharp_yuv(enabled)
+    }
+
     /// Create a new encoder configuration with default settings.
     ///
     /// Default: lossy encoding at quality 75, method 4, no preset.

@@ -7,9 +7,8 @@ use rgb::alt::{BGR8, BGRA8};
 use rgb::{RGB8, RGBA8};
 use whereat::*;
 
-/// Pixel layout describing channel order (implementation detail).
+/// Channel order for raw 8-bit WebP pixel buffers.
 #[cfg(any(feature = "encode", feature = "decode"))]
-#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PixelLayout {
     /// RGBA - 4 bytes per pixel (red, green, blue, alpha)
@@ -24,6 +23,66 @@ pub enum PixelLayout {
 
 #[cfg(any(feature = "encode", feature = "decode"))]
 impl PixelLayout {
+    /// Three bytes per pixel in RGB order.
+    #[allow(non_upper_case_globals)]
+    pub const Rgb8: Self = Self::Rgb;
+    /// Four bytes per pixel in RGBA order.
+    #[allow(non_upper_case_globals)]
+    pub const Rgba8: Self = Self::Rgba;
+    /// Three bytes per pixel in BGR order.
+    #[allow(non_upper_case_globals)]
+    pub const Bgr8: Self = Self::Bgr;
+    /// Four bytes per pixel in BGRA order.
+    #[allow(non_upper_case_globals)]
+    pub const Bgra8: Self = Self::Bgra;
+
+    pub(crate) fn format(self) -> zenpixels::PixelFormat {
+        use zenpixels::PixelFormat;
+        match self {
+            Self::Rgb => PixelFormat::RGB8_SRGB,
+            Self::Rgba => PixelFormat::RGBA8_SRGB,
+            Self::Bgr => PixelFormat::BGR8_SRGB,
+            Self::Bgra => PixelFormat::BGRA8_SRGB,
+        }
+    }
+
+    #[cfg(feature = "encode")]
+    pub(crate) fn from_format(format: &zenpixels::PixelFormat) -> crate::Result<Self> {
+        use zenpixels::{AlphaMode, ColorSpace, SampleLayout};
+        let layout = match format.layout() {
+            SampleLayout::RGB8 => Self::Rgb,
+            SampleLayout::RGBA8 => Self::Rgba,
+            SampleLayout::BGR8 => Self::Bgr,
+            SampleLayout::BGRA8 => Self::Bgra,
+            _ => {
+                return Err(at!(crate::Error::InvalidInput(alloc::format!(
+                    "unsupported packed WebP layout: {:?}",
+                    format.layout()
+                ))));
+            }
+        };
+        let supported_color = format.color() == layout.format().color()
+            || matches!(
+                format.color(),
+                ColorSpace::Icc {
+                    color_channels: 3,
+                    ..
+                }
+            ) && format.alpha()
+                == if layout.has_alpha() {
+                    AlphaMode::Straight
+                } else {
+                    AlphaMode::None
+                };
+        if !supported_color {
+            return Err(at!(crate::Error::InvalidInput(
+                "WebP requires full-range sRGB or an RGB ICC profile with matching alpha semantics"
+                    .into()
+            )));
+        }
+        Ok(layout)
+    }
+
     /// Bytes per pixel for this layout.
     #[must_use]
     pub const fn bytes_per_pixel(self) -> usize {
@@ -38,6 +97,61 @@ impl PixelLayout {
     pub const fn has_alpha(self) -> bool {
         matches!(self, PixelLayout::Rgba | PixelLayout::Bgra)
     }
+}
+
+/// Borrowed WebP container metadata.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageMetadata<'a> {
+    /// ICC color profile.
+    pub icc_profile: Option<&'a [u8]>,
+    /// EXIF metadata.
+    pub exif: Option<&'a [u8]>,
+    /// XMP metadata.
+    pub xmp: Option<&'a [u8]>,
+}
+
+impl<'a> ImageMetadata<'a> {
+    /// Start with no metadata.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Attach an ICC profile.
+    #[must_use]
+    pub fn with_icc_profile(mut self, data: &'a [u8]) -> Self {
+        self.icc_profile = Some(data);
+        self
+    }
+
+    /// Attach EXIF metadata.
+    #[must_use]
+    pub fn with_exif(mut self, data: &'a [u8]) -> Self {
+        self.exif = Some(data);
+        self
+    }
+
+    /// Attach XMP metadata.
+    #[must_use]
+    pub fn with_xmp(mut self, data: &'a [u8]) -> Self {
+        self.xmp = Some(data);
+        self
+    }
+}
+
+#[cfg(feature = "encode")]
+pub(crate) fn packed_bytes<'a>(
+    pixels: &zenpixels::PixelView<'a>,
+) -> crate::Result<(alloc::borrow::Cow<'a, [u8]>, usize)> {
+    if let Some((bytes, stride)) = pixels.as_strided()
+        && bytes.len() >= stride.saturating_mul(pixels.height() as usize)
+    {
+        return Ok((alloc::borrow::Cow::Borrowed(bytes), stride));
+    }
+    let bytes = pixels
+        .to_contiguous_bytes()
+        .map_err(|e| at!(crate::Error::InvalidInput(alloc::format!("{e}"))))?;
+    Ok((bytes, pixels.row_bytes()))
 }
 
 /// Sealed marker trait for pixel types that can be encoded.
@@ -431,6 +545,138 @@ impl YuvPlanes {
     pub fn uv_dimensions(&self) -> (u32, u32) {
         (self.width.div_ceil(2), self.height.div_ceil(2))
     }
+}
+
+impl YuvPlanes {
+    /// Move the plane buffers into a zenpixels YCbCr 4:2:0 image.
+    ///
+    /// Preserves plane strides and optional straight alpha. WebP VP8 samples
+    /// have centered chroma and use the BT.601 narrow-range matrix.
+    pub fn into_planar_buf(self) -> crate::Result<zenpixels::PlanarBuf> {
+        use zenpixels::{
+            AlphaMode, ChromaSiting, MatrixCoefficients, PlanarBuf, PlaneBuf, PlaneFormat,
+            PlaneRole, SampleStride, SampleType, SignalRange,
+        };
+        let (cw, ch) = self.uv_dimensions();
+        let plane = |data, width, height, stride, role, chroma| {
+            let format = PlaneFormat::new(role, SampleType::U8);
+            let format = if chroma {
+                format.with_subsampling_420()
+            } else {
+                format
+            };
+            PlaneBuf::from_samples_strided(data, width, height, SampleStride(stride), format)
+                .map_err(|e| at!(crate::Error::InvalidInput(alloc::format!("{e}"))))
+        };
+        let mut planes = alloc::vec![
+            plane(
+                self.y,
+                self.width,
+                self.height,
+                self.y_stride,
+                PlaneRole::Y,
+                false
+            )?,
+            plane(self.u, cw, ch, self.u_stride, PlaneRole::Cb, true)?,
+            plane(self.v, cw, ch, self.v_stride, PlaneRole::Cr, true)?,
+        ];
+        let alpha = if let Some(a) = self.a {
+            planes.push(plane(
+                a,
+                self.width,
+                self.height,
+                self.a_stride,
+                PlaneRole::Alpha,
+                false,
+            )?);
+            AlphaMode::Straight
+        } else {
+            AlphaMode::None
+        };
+        PlanarBuf::new_with_crop_origin(
+            self.width,
+            self.height,
+            (0, 0),
+            ChromaSiting::Center,
+            planes,
+        )
+        .map(|buf| {
+            buf.with_matrix_coefficients(MatrixCoefficients::BT601)
+                .with_range_override(SignalRange::Narrow)
+                .with_alpha_override(alpha)
+        })
+        .map_err(|e| at!(crate::Error::InvalidInput(alloc::format!("{e}"))))
+    }
+}
+
+#[cfg(feature = "encode")]
+pub(crate) fn webp_planes<'a>(
+    view: &zenpixels::PlanarView<'a>,
+) -> crate::Result<[alloc::borrow::Cow<'a, [u8]>; 4]> {
+    use zenpixels::{
+        AlphaMode, ChromaSiting, MatrixCoefficients, PlaneFormat, PlaneRole, SampleType,
+        SignalRange,
+    };
+    let invalid = || {
+        at!(crate::Error::InvalidInput(
+            "expected centered BT.601 narrow-range YCbCr 4:2:0 with optional straight alpha".into()
+        ))
+    };
+    let (x, y) = view.crop_origin();
+    if x % 2 != 0
+        || y % 2 != 0
+        || !matches!(
+            view.chroma_siting(),
+            ChromaSiting::Center | ChromaSiting::Unknown
+        )
+        || view
+            .matrix_coefficients()
+            .is_some_and(|m| m != MatrixCoefficients::BT601)
+        || view
+            .range_override()
+            .is_some_and(|r| r != SignalRange::Narrow)
+        || view.color().is_some()
+        || view.origin().is_some_and(|origin| origin.cicp().is_some())
+    {
+        return Err(invalid());
+    }
+    let has_alpha = view.plane_by_role(PlaneRole::Alpha).is_some();
+    let alpha = if has_alpha {
+        AlphaMode::Straight
+    } else {
+        AlphaMode::None
+    };
+    if view.planes().len() != if has_alpha { 4 } else { 3 }
+        || view.alpha_override().is_some_and(|a| a != alpha)
+    {
+        return Err(invalid());
+    }
+    let plane = |role, chroma| {
+        let format = PlaneFormat::new(role, SampleType::U8);
+        let format = if chroma {
+            format.with_subsampling_420()
+        } else {
+            format
+        };
+        let plane = view.plane_by_role(role).ok_or_else(invalid)?;
+        if plane.format() != format {
+            return Err(invalid());
+        }
+        plane.to_contiguous_bytes().map_err(|e| match e.error() {
+            zenpixels::BufferError::AllocationFailed => at!(crate::Error::OutOfMemory),
+            _ => at!(crate::Error::InvalidInput(alloc::format!("{e}"))),
+        })
+    };
+    Ok([
+        plane(PlaneRole::Y, false)?,
+        plane(PlaneRole::Cb, true)?,
+        plane(PlaneRole::Cr, true)?,
+        if has_alpha {
+            plane(PlaneRole::Alpha, false)?
+        } else {
+            alloc::borrow::Cow::Borrowed(&[])
+        },
+    ])
 }
 
 /// Reference to YUV planes (borrowed version).

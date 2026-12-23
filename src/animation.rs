@@ -8,6 +8,8 @@ use crate::ffi::picture::Picture;
 use crate::types::ColorMode;
 #[cfg(feature = "encode")]
 use crate::types::{EncodePixel, PixelLayout};
+#[cfg(feature = "encode")]
+use alloc::format;
 use alloc::vec::Vec;
 use core::ptr;
 use whereat::*;
@@ -608,20 +610,55 @@ impl AnimationEncoder {
         self.add_frame_internal(data, timestamp_ms, PixelLayout::Bgr)
     }
 
-    /// Internal: Add a frame with a specific pixel layout.
+    /// Add a full-canvas, sRGB RGB8, RGBA8, BGR8 or BGRA8 frame.
+    ///
+    /// The timestamp is the frame start in milliseconds. Strided views
+    /// borrow their input when all rows are in a single band.
+    pub fn add_frame_pixels(
+        &mut self,
+        pixels: zenpixels::PixelView<'_>,
+        timestamp_ms: i32,
+    ) -> Result<()> {
+        if (pixels.width(), pixels.height()) != (self.width, self.height) {
+            return Err(at!(Error::InvalidInput(
+                "frame does not match the animation canvas".into()
+            )));
+        }
+        let layout = PixelLayout::from_format(pixels.format())?;
+        if pixels.format() != &layout.format() || !pixels.orientation().is_identity() {
+            return Err(at!(Error::InvalidInput(
+                "typed animation frames require sRGB pixels in display orientation".into()
+            )));
+        }
+        let (bytes, stride) = crate::types::packed_bytes(&pixels)?;
+        crate::ffi::validate::stride_fits_i32(stride, "animation pixels")?;
+        self.add_frame_strided(&bytes, timestamp_ms, layout, stride as u32)
+    }
+
     fn add_frame_internal(
         &mut self,
         data: &[u8],
         timestamp_ms: i32,
         layout: PixelLayout,
     ) -> Result<()> {
-        let bpp = layout.bytes_per_pixel();
-        let expected = (self.width as usize)
-            .saturating_mul(self.height as usize)
-            .saturating_mul(bpp);
-        if data.len() < expected {
-            return Err(at!(Error::InvalidInput("buffer too small".into())));
-        }
+        let stride = self.width * layout.bytes_per_pixel() as u32;
+        self.add_frame_strided(data, timestamp_ms, layout, stride)
+    }
+
+    fn add_frame_strided(
+        &mut self,
+        data: &[u8],
+        timestamp_ms: i32,
+        layout: PixelLayout,
+        stride: u32,
+    ) -> Result<()> {
+        crate::encode::validate_buffer_size_stride(
+            data.len(),
+            self.width,
+            self.height,
+            stride,
+            layout.bytes_per_pixel() as u32,
+        )?;
 
         let webp_config = self.config.to_libwebp()?;
         if self.encoder.is_null() {
@@ -658,7 +695,7 @@ impl AnimationEncoder {
         picture.inner_mut().height = self.height as i32;
         picture.inner_mut().use_argb = 1;
 
-        let stride = ((self.width as usize).saturating_mul(bpp)) as i32;
+        let stride = stride as i32;
         let import_ok = unsafe {
             match layout {
                 PixelLayout::Rgba => {

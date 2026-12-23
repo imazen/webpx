@@ -227,6 +227,60 @@ pub mod heuristics;
 
 pub mod compat;
 
+#[cfg(any(feature = "decode", feature = "encode"))]
+mod request;
+
+#[cfg(feature = "decode")]
+pub use request::{DecodeConfig, DecodeRequest, UpsamplingMethod};
+#[cfg(feature = "encode")]
+pub use request::{EncodeRequest, LosslessConfig, LossyConfig};
+pub use types::ImageMetadata;
+#[cfg(any(feature = "decode", feature = "encode"))]
+pub use types::PixelLayout;
+
+pub use how_far::{NoPulse, Pulse, StopOnly};
+
+/// Native decoding errors retain the underlying libwebp error.
+pub type DecodeError = Error;
+/// Traced result of a native decode operation.
+pub type DecodeResult<T> = Result<T>;
+/// Native encoding errors retain the underlying libwebp error.
+pub type EncodeError = Error;
+/// Traced result of a native encode operation.
+pub type EncodeResult<T> = Result<T>;
+
+/// Read, write and remove container metadata.
+#[cfg(feature = "icc")]
+pub mod metadata {
+    pub use crate::mux::{
+        embed, embed_exif, embed_icc, embed_xmp, get_exif as exif, get_icc_profile as icc_profile,
+        get_xmp as xmp, remove_exif, remove_icc, remove_xmp,
+    };
+}
+
+/// One-shot native WebP decoding.
+#[cfg(feature = "decode")]
+pub mod oneshot {
+    pub use crate::{
+        decode_bgr, decode_bgr_into, decode_bgra, decode_bgra_into, decode_rgb, decode_rgb_into,
+        decode_rgba, decode_rgba_into, decode_yuv as decode_yuv420,
+    };
+
+    /// Decode RGB8 or RGBA8 using the default resource limits.
+    pub fn decode(data: &[u8]) -> crate::DecodeResult<zenpixels::PixelBuf> {
+        crate::DecodeRequest::new(&crate::DecodeConfig::default(), data).decode()
+    }
+}
+
+/// Native WebP decode settings and operations.
+#[cfg(feature = "decode")]
+pub mod decoder {
+    pub use crate::oneshot::*;
+    pub use crate::{
+        DecodeConfig, DecodeError, DecodeRequest, DecodeResult, ImageInfo, Limits, UpsamplingMethod,
+    };
+}
+
 // Re-exports
 pub use config::{AlphaFilter, DecoderConfig, EncodeStats, EncoderConfig, ImageHint, Preset};
 pub use error::{DecodingError, EncodingError, Error, MuxError, Result};

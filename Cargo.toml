@@ -52,6 +52,7 @@ libwebp-sys = "0.14.5"
 rgb = "0.8.53"
 imgref = "1.12.0"
 enough = "0.4.5"
+how-far = { version = "0.1.0", default-features = false }
 whereat = "0.1.5"
 # Pinned to the same versions zenwebp uses so trait impls land on the
 # same `zencodec` semver line; users who swap crates don't have to

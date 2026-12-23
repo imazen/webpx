@@ -19,7 +19,7 @@ use-webpx = ["dep:webpx"]
 use-zenwebp = ["dep:zenwebp"]
 
 [dependencies]
-webpx = { path = "../..", features = ["zencodec"], optional = true }
+webpx = { path = "../..", features = ["animation", "zencodec"], optional = true }
 # zenwebp's `zencodec` module is always built (no feature since 0.5).
 zenwebp = { version = "0.5", optional = true }
 zencodec = "0.2.0"

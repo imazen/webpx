@@ -856,3 +856,31 @@ fn aligned_zenwebp_config_and_decode_helpers() {
         &PixelFormat::BGRA8_SRGB
     );
 }
+
+#[test]
+fn still_decoder_honors_cancellation() {
+    struct Cancelled;
+    impl webpx::Stop for Cancelled {
+        fn check(&self) -> Result<(), webpx::StopReason> {
+            Err(webpx::StopReason::Cancelled)
+        }
+    }
+    let pulse = zencodec::SharedPulse::new(webpx::StopOnly::new(Cancelled));
+    let bytes = include_bytes!("fixtures/lossless_2color.webp");
+    let result = WebpDecoderConfig::new()
+        .job()
+        .with_pulse(pulse)
+        .decoder(std::borrow::Cow::Borrowed(bytes), &[])
+        .unwrap()
+        .decode();
+    let Err(error) = result else {
+        panic!("decoder succeeded despite cancellation");
+    };
+    assert!(matches!(
+        error
+            .error()
+            .detail()
+            .and_then(|detail| detail.downcast_ref::<webpx::Error>()),
+        Some(webpx::Error::Stopped(webpx::StopReason::Cancelled))
+    ));
+}
